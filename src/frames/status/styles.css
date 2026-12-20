@@ -1,0 +1,13 @@
+body {
+  padding: 2px 4px 6px;
+}
+
+.status-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.status-shell > :not(.status-toolbar) {
+  padding-inline: 8px;
+}

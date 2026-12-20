@@ -1,0 +1,90 @@
+---
+name: oMLX for OpenChamber
+description: Shared controls for the oMLX panel, full page and Work Status in OpenChamber.
+colors:
+  primary: "#5b8def"
+  fg: "#e6e7ea"
+  muted: "#8e939e"
+  border: "rgba(128, 128, 128, 0.24)"
+  success: "#3fb950"
+  warning: "#d29922"
+  error: "#e05252"
+typography:
+  title:
+    fontFamily: "var(--oc-font, system-ui, -apple-system, sans-serif)"
+    fontSize: "13px"
+    fontWeight: 600
+  body:
+    fontFamily: "var(--oc-font, system-ui, -apple-system, sans-serif)"
+    fontSize: "13px"
+    fontWeight: 400
+    lineHeight: 1.45
+  mono:
+    fontFamily: "var(--oc-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)"
+    fontSize: "12px"
+rounded:
+  xs: "3px"
+  sm: "6px"
+  md: "8px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "20px"
+components:
+  card:
+    rounded: "{rounded.md}"
+    padding: "10px 12px"
+  confirm-row:
+    rounded: "{rounded.sm}"
+    padding: "8px 10px"
+  icon-button:
+    rounded: "{rounded.sm}"
+    width: "28px"
+    height: "28px"
+---
+
+# Design System: oMLX for OpenChamber
+
+## Overview
+
+The frames sit on OpenChamber's background and inherit its theme. Use the shared controls in
+`src/frames/components/` and the styles in `src/frames/base.css` across surfaces.
+
+## Colors
+
+The values above are fallbacks for OpenChamber's `--oc-*` variables. Use the host's text colors for
+messages and pair status dots with a label. Keep the two-pixel focus outline visible.
+
+## Typography
+
+Section titles use weight to stand out at body size. Use `.num` for tabular figures that change on
+refresh and `.mono` for technical identifiers.
+
+## Layout
+
+- The panel uses a single column with 12px padding. Size content to the panel even on a wide desktop.
+- The full page centers the same content at up to 960px. Its padding changes from 20px 28px to 12px
+  at viewport widths of 600px or less.
+- Work Status uses a separate compact grid. The current version row fits the 48px frame in `package.json`.
+
+## Elevation & Depth
+
+Cards use a one-pixel border and a 3% foreground tint over the host surface. Use spacing to separate sections.
+
+## Shapes
+
+Cards and empty states share the largest radius. Confirmation rows and icon buttons use the middle radius.
+Meters and loading placeholders use the smallest radius.
+
+## Components
+
+`Section` exposes its expanded state on the toggle. `IconButton` grows to 36px on coarse pointers.
+`Meter` accepts percentages and hides itself for a missing value. Give the measurement a text label and
+explain unavailable data where the value would normally appear.
+
+## Do's and Don'ts
+
+- Keep the active server and the target model identifiable when space is tight.
+- Keep feedback readable with reduced motion enabled. A spinning icon alone cannot convey progress.
+- Avoid repeating panel controls in Work Status.

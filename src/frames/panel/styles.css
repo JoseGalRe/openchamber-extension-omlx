@@ -1,0 +1,73 @@
+html {
+  overflow-y: scroll;
+}
+
+/* The Panel fills the frame's height, so a tab can keep a note at the bottom of the page. */
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 12px;
+}
+
+#root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+}
+
+html[data-oc-surface="page"] body {
+  padding: 20px 28px;
+}
+
+html[data-oc-surface="page"] #root {
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+@media (max-width: 600px) {
+  html[data-oc-surface="page"] body {
+    padding: 12px;
+  }
+}
+
+/* The shell is the query container: a tab's sections go in two columns by the Panel's own width, so the rail and a
+   narrow drawer keep one column whatever the window size. */
+.panel-shell {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 12px;
+  container: panel / inline-size;
+}
+
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--oc-border, rgba(128, 128, 128, 0.24));
+}
+
+.text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oc-primary-text, var(--oc-fg));
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.section-header > .muted {
+  overflow-wrap: anywhere;
+  text-align: end;
+  font-size: 12px;
+}

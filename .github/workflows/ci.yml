@@ -1,0 +1,54 @@
+# Check changes and report coverage. Release tags use publish.yml.
+concurrency:
+  cancel-in-progress: true
+
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  ready:
+    if: github.event_name != 'push' || github.server_url == 'https://github.com'
+    runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || 'linux' }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+        with:
+          version: 12.22.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          cache: pnpm
+          node-version: 26.15.1
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm ready
+
+      - name: Verify the coverage report
+        run: test -s coverage/lcov.info
+
+      - env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        if: >-
+          github.server_url == 'https://github.com' &&
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        name: Analyze code and coverage in SonarQube Cloud
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+
+    timeout-minutes: 20
+
+name: CI
+
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read

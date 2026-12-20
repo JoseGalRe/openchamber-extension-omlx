@@ -1,0 +1,43 @@
+{
+  "biome.enabled": false,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "editor.defaultFormatter": null,
+  "editor.formatOnSave": false,
+  "explorer.fileNesting.patterns": {
+    "*.tsx": "$(capture).tsx, $(capture).*.tsx, $(capture)-*.tsx, $(capture)-*.ts, $(capture).*.ts",
+    "*.ts": "$(capture).ts, $(capture).*.ts, $(capture)-*.ts, $(capture)-*.json",
+    ".gitignore": ".gitattributes*, .gitignore*, .git-blame-ignore",
+    "package.json": ".browserslist*, .editorconfig*, oxfmt*, oxlint*, cspell.json, opencode.json, sonar-project.properties, *.config.ts, package*.json, tsconfig.*, pnpm*, .pnpm*, .npm*",
+    "README.md": "AGENTS.md, CLAUDE.md, CHANGELOG.md, DESIGN.md, PRODUCT.md, LICENSE"
+  },
+  "eslint.options": {
+    "cache": true,
+    "flags": [
+      "unstable_native_nodejs_ts_config"
+    ]
+  },
+  "eslint.validate": [
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact",
+    "markdown",
+    "yaml",
+    "html",
+    "json",
+    "jsonc"
+  ],
+  "i18n-ally.enabledFrameworks": ["i18next"],
+  "i18n-ally.keystyle": "nested",
+  "i18n-ally.localesPaths": ["src/openchamber/i18n/locales"],
+  "i18n-ally.regex.usageMatchAppend": ["\\bt\\(\\s*['\"`]({key})['\"`]"],
+  "i18n-ally.sourceLanguage": "en",
+  "oxc.enable.oxlint": true,
+  "oxc.enable.oxfmt": false,
+  "prettier.enable": false,
+  "[typescript]": {
+    "editor.defaultFormatter": null
+  }
+}

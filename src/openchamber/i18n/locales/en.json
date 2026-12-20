@@ -1,0 +1,12 @@
+{
+  "common": {
+    "cancel": "Cancel",
+    "done": "Done: ",
+    "error": "Error: ",
+    "refresh": "Refresh",
+    "version": "Version {{version}}"
+  },
+  "links": {
+    "open-failed": "OpenChamber could not open the link."
+  }
+}

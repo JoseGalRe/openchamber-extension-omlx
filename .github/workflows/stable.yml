@@ -1,0 +1,43 @@
+concurrency:
+  cancel-in-progress: false
+  group: stable
+
+jobs:
+  distribute:
+    if: github.server_url == 'https://github.com' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+
+    permissions:
+      contents: write
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: channel
+          persist-credentials: false
+          ref: stable
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        name: Distribute the latest immutable release
+        run: node scripts/ci/stable/stable.ts
+
+    timeout-minutes: 10
+
+name: Update stable
+
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+
+permissions: {}
