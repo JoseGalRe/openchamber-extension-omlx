@@ -39,7 +39,7 @@ describe('readPackage', () => {
 });
 
 describe('packageFiles and buildZip', () => {
-  it('includes the plugin and README images but skips older ZIPs, stale bundles and unrelated docs', async () => {
+  it('keeps the plugin and icon but skips README images, older ZIPs and stale bundles', async () => {
     const root = await mkdtemp(join(tmpdir(), 'omlx-archive-'));
 
     try {
@@ -47,7 +47,7 @@ describe('packageFiles and buildZip', () => {
       await mkdir(join(root, 'docs', 'assets', 'screenshots'), { recursive: true });
       await writeFile(join(root, 'docs', 'assets', 'diagram.svg'), '<svg/>');
       await writeFile(join(root, 'docs', 'assets', 'screenshots', 'panel.png'), Uint8Array.of(137, 80, 78, 71));
-      await writeFile(join(root, 'docs', 'assets', 'old.zip'), 'ignored');
+      await writeFile(join(root, 'dist', 'service', 'old.zip'), 'ignored');
       await mkdir(join(root, 'dist', 'plugin'));
       await writeFile(join(root, 'dist', 'plugin', 'index.js'), 'export default {};');
       await writeFile(join(root, 'dist', 'plugin', 'old.js'), 'ignored');
@@ -69,14 +69,12 @@ describe('packageFiles and buildZip', () => {
         'dist/icon.svg',
         'dist/plugin/index.js',
         'dist/service/index.js',
-        'docs/assets/diagram.svg',
-        'docs/assets/screenshots/panel.png',
         'package.json',
       ]);
 
       const built = await buildZip(root, files);
 
-      expect(built.size.files).toBe(9);
+      expect(built.size.files).toBe(7);
       // DOS local time and date in the first ZIP file header: midnight, January 1, 2026.
       expect(built.bytes.slice(10, 14)).toEqual(Uint8Array.of(0, 0, 0x21, 0x5C));
       expect(built.size.compressedBytes).toBe(built.bytes.byteLength);

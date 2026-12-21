@@ -16,7 +16,7 @@ export const ZIP_LIMITS: ZipSize = {
 };
 
 /**
- * Files at the package root that ship next to the bundles and README images.
+ * Files at the package root that ship alongside the extension bundles.
  */
 const ROOT_FILES = ['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md'];
 
@@ -28,23 +28,19 @@ const BUILD_OUTPUT = /^dist\/(?:icon\.svg$|plugin\/index\.js$|(?:panel|status|se
 const ENTRY_DATE = new Date(2026, 0, 1);
 
 /**
- * Collect the declared build outputs and README images, leaving unrelated files and old archives out.
+ * Collect the declared build outputs, leaving documentation images and old archives out.
  *
  * @param root The package root.
  *
  * @returns Package-relative paths, `/`-separated and sorted.
  */
 export async function packageFiles(root: string): Promise<string[]> {
-  const [dist, assets] = await Promise.all([
-    readdir(join(root, 'dist'), { recursive: true, withFileTypes: true }),
-    readdir(join(root, 'docs', 'assets'), { recursive: true, withFileTypes: true }),
-  ]);
+  const dist = await readdir(join(root, 'dist'), { recursive: true, withFileTypes: true });
 
-  const files = [...dist, ...assets]
+  const files = dist
     .filter((entry) => entry.isFile())
     .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'))
-    .filter((file) => file.startsWith('docs/assets/') || BUILD_OUTPUT.test(file))
-    .filter((file) => !file.endsWith('.zip'));
+    .filter((file) => BUILD_OUTPUT.test(file) && !file.endsWith('.zip'));
 
   return [...ROOT_FILES, ...files].toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }

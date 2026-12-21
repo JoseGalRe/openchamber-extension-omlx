@@ -19,9 +19,9 @@ plugin reads that catalog and sends chat requests directly to the selected oMLX 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
-    <img src="docs/assets/architecture-dark.svg" width="100%" alt="The OpenChamber service manages models and saves a local catalog. The OpenCode plugin reads it and chats directly with the selected oMLX server." />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/architecture-light.svg" />
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/architecture-dark.svg" width="100%" alt="The OpenChamber service manages models and saves a local catalog. The OpenCode plugin reads it and chats directly with the selected oMLX server." />
   </picture>
 </p>
 
@@ -54,8 +54,12 @@ models and activity. Select an image to see it at full size.
 memory usage and diagnostics.
 
 <p align="center">
-  <a href="docs/assets/models.png"><img src="docs/assets/models.png" width="49%" alt="Models: Studio generating at 48.6 tokens per second, with two models in memory and one on disk." /></a>
-  <a href="docs/assets/server.png"><img src="docs/assets/server.png" width="49%" alt="Server: Studio connected over HTTPS, using 26 of 48 GiB for models." /></a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/models.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/models.png" width="49%" alt="Models: Studio generating at 48.6 tokens per second, with two models in memory and one on disk." />
+  </a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/server.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/server.png" width="49%" alt="Server: Studio connected over HTTPS, using 26 of 48 GiB for models." />
+  </a>
 </p>
 
 <details>
@@ -65,15 +69,23 @@ Open the gear next to a model to adjust generation and token limits. Expand **Re
 **Capabilities and diagnostics** to review the model's options and test streaming tools.
 
 <p align="center">
-  <a href="docs/assets/model-generation.png"><img src="docs/assets/model-generation.png" width="49%" alt="Demo-Vision-8B generation settings with a local context of 16,384 tokens and an output limit of 4,096." /></a>
-  <a href="docs/assets/model-diagnostics.png"><img src="docs/assets/model-diagnostics.png" width="49%" alt="Demo-Vision-8B with medium reasoning effort, image input and verified streaming tools." /></a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-generation.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-generation.png" width="49%" alt="Demo-Vision-8B generation settings with a local context of 16,384 tokens and an output limit of 4,096." />
+  </a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-diagnostics.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-diagnostics.png" width="49%" alt="Demo-Vision-8B with medium reasoning effort, image input and verified streaming tools." />
+  </a>
 </p>
 
 **Settings** selects one server for the panel. **Work Status** keeps showing every saved server.
 
 <p align="center">
-  <a href="docs/assets/settings.png"><img src="docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." /></a>
-  <a href="docs/assets/work-status.png"><img src="docs/assets/work-status.png" width="49%" alt="Work Status with a live chart and a collapsed server showing its current speed." /></a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/settings.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." />
+  </a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/work-status.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/work-status.png" width="49%" alt="Work Status with a live chart and a collapsed server showing its current speed." />
+  </a>
 </p>
 
 </details>
@@ -243,7 +255,8 @@ the service stopped before upgrading. To roll back to 0.2.0, restore its schema 
 Use the Node.js and pnpm versions in `package.json`. Install with `pnpm install --frozen-lockfile`.
 
 - `pnpm build` bundles the service, the provider plugin and both Solid frames.
-- `pnpm run zip` builds an installable archive in `dist/`.
+- `pnpm run zip` builds an installable archive in `dist/`. The ZIP and npm package include the extension icon.
+  The README loads screenshots and diagrams from GitHub's `main` branch.
 - `pnpm ready` runs static analysis, spelling, packaging and tests with coverage.
 
 ### oMLX API

@@ -14,9 +14,6 @@ const files = new Map([
   ['CHANGELOG.md', 'changelog'],
   ['dist/panel/index.html', 'panel'],
   ['dist/service/index.js', 'service'],
-  ['docs/assets/architecture-dark.svg', 'dark'],
-  ['docs/assets/architecture-light.svg', 'light'],
-  ['docs/assets/models.png', 'models'],
   ['package.json', '{"version":"1.2.3"}'],
   ['README.md', 'readme'],
 ]);
@@ -36,7 +33,8 @@ beforeEach(() => {
   channel.clear();
   channel.set('dist/panel/index.html', 'panel');
   channel.set('dist/service/index.js', 'old service');
-  channel.set('obsolete', 'old');
+  channel.set('docs/assets/architecture-dark.svg', 'dark');
+  channel.set('docs/assets/models.png', 'models');
 
   run.mockImplementation((command, args) => {
     if (command === 'git') {
@@ -88,7 +86,7 @@ describe('stable channel', () => {
     expect(console.info).not.toHaveBeenCalled();
   });
 
-  it('commits only changed files and deletions against the checked-out head', async () => {
+  it('commits only changed files and removes images left by the previous release', async () => {
     await import('./stable.ts');
 
     expect(download).toHaveBeenCalledWith('team/extension', 'v1.2.3');
@@ -107,13 +105,10 @@ describe('stable channel', () => {
             additions: [
               { contents: Buffer.from('changelog').toString('base64'), path: 'CHANGELOG.md' },
               { contents: Buffer.from('service').toString('base64'), path: 'dist/service/index.js' },
-              { contents: Buffer.from('dark').toString('base64'), path: 'docs/assets/architecture-dark.svg' },
-              { contents: Buffer.from('light').toString('base64'), path: 'docs/assets/architecture-light.svg' },
-              { contents: Buffer.from('models').toString('base64'), path: 'docs/assets/models.png' },
               { path: 'package.json' },
               { contents: Buffer.from('readme').toString('base64'), path: 'README.md' },
             ],
-            deletions: [{ path: 'obsolete' }],
+            deletions: [{ path: 'docs/assets/architecture-dark.svg' }, { path: 'docs/assets/models.png' }],
           },
         },
       },

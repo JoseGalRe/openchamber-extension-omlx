@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { parseManifestJson } from '@openchamber/sdk/schemas';
@@ -160,19 +160,14 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(Object.keys(files).filter((file) => /\.ts$|^src\/|node_modules|\.zip$/.test(file))).toEqual([]);
   });
 
-  it('ships both architecture diagrams and the screenshots referenced by the README', () => {
-    const images = new Set(text('README.md').match(/docs\/assets\/[\w./-]+\.(?:svg|png)/g));
-    const bundled = new Set(Object.keys(files).filter((path) => path.startsWith('docs/assets/')));
+  it('links to public README images and ships only the local extension icon', () => {
+    const base = 'https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/';
+    const images = readdirSync('docs/assets').map((file) => `${base}${file}`);
+    const links = text('README.md').matchAll(/(?:src|srcset|href)="([^"]+\.(?:png|svg))"/g);
 
-    expect(images).toContain('docs/assets/architecture-dark.svg');
-    expect(images).toContain('docs/assets/architecture-light.svg');
-    expect(images).toContain('docs/assets/work-status.png');
-    expect(bundled).toEqual(images);
-    expect(JSON.parse(text('package.json'))).toMatchObject({ files: expect.arrayContaining(['docs/assets']) });
-
-    for (const image of images) {
-      expect(files[image]).toEqual(new Uint8Array(readFileSync(image)));
-    }
+    expect(new Set(Array.from(links, (match) => match[1]))).toEqual(new Set(images));
+    expect(Object.keys(files).filter((path) => /\.(?:png|svg)$/.test(path))).toEqual(['dist/icon.svg']);
+    expect(JSON.parse(text('package.json'))).toMatchObject({ files: expect.not.arrayContaining(['docs/assets']) });
   });
 
   it('ships the complete changelog at the root and includes it in the npm file list', () => {
