@@ -1,7 +1,7 @@
 {
   "name": "@josegalre/openchamber-extension-omlx",
   "type": "module",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "oMLX extension for OpenChamber.",
   "author": "Jose Adolfo Galdamez <jose@galre.dev>",
   "license": "MIT",
@@ -28,8 +28,7 @@
     "dist/panel",
     "dist/plugin",
     "dist/service",
-    "dist/status",
-    "docs/assets"
+    "dist/status"
   ],
   "publishConfig": {
     "access": "public"

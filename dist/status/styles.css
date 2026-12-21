@@ -13,21 +13,64 @@ body {
 .status-actions {
   grid-area: 1 / 1;
   place-self: start end;
-  z-index: 1;
+  z-index: 2;
   margin: 7px 9px;
   flex-wrap: nowrap;
   gap: 6px;
 }
 
 .card.server-summary {
+  position: relative;
+  isolation: isolate;
   padding: 6px 8px 8px;
   gap: 6px;
   background: transparent;
 }
 
 .server-heading {
-  justify-self: start;
-  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.server-heading .section-toggle {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  min-height: var(--action-size);
+  flex: 1 1 64px;
+  max-width: max-content;
+}
+
+.server-brief {
+  display: flex;
+  align-items: baseline;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-inline-start: auto;
+}
+
+.server-brief strong {
+  white-space: nowrap;
+}
+
+/* Sibling buttons keep the title toggle and the rest of the card separate for keyboard users. */
+.server-open {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.server-open:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Keep the shared controls mounted when refresh replaces the first server. */
@@ -36,8 +79,7 @@ body {
 }
 
 .status-actions + .server-summary .server-heading {
-  line-height: var(--action-size);
-  max-width: calc(100% - 2 * var(--action-size) - 14px);
+  padding-inline-end: calc(var(--action-size) + 8px);
 }
 
 @media (pointer: coarse) {

@@ -19,9 +19,9 @@ plugin reads that catalog and sends chat requests directly to the selected oMLX 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
-    <img src="docs/assets/architecture-dark.svg" width="100%" alt="The OpenChamber service manages models and saves a local catalog. The OpenCode plugin reads it and chats directly with the selected oMLX server." />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/architecture-light.svg" />
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/architecture-dark.svg" width="100%" alt="The OpenChamber service manages models and saves a local catalog. The OpenCode plugin reads it and chats directly with the selected oMLX server." />
   </picture>
 </p>
 
@@ -54,8 +54,12 @@ models and activity. Select an image to see it at full size.
 memory usage and diagnostics.
 
 <p align="center">
-  <a href="docs/assets/models.png"><img src="docs/assets/models.png" width="49%" alt="Models: Studio generating at 48.6 tokens per second, with two models in memory and one on disk." /></a>
-  <a href="docs/assets/server.png"><img src="docs/assets/server.png" width="49%" alt="Server: Studio connected over HTTPS, using 26 of 48 GiB for models." /></a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/models.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/models.png" width="49%" alt="Models: Studio generating at 48.6 tokens per second, with two models in memory and one on disk." />
+  </a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/server.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/server.png" width="49%" alt="Server: Studio connected over HTTPS, using 26 of 48 GiB for models." />
+  </a>
 </p>
 
 <details>
@@ -65,15 +69,23 @@ Open the gear next to a model to adjust generation and token limits. Expand **Re
 **Capabilities and diagnostics** to review the model's options and test streaming tools.
 
 <p align="center">
-  <a href="docs/assets/model-generation.png"><img src="docs/assets/model-generation.png" width="49%" alt="Demo-Vision-8B generation settings with a local context of 16,384 tokens and an output limit of 4,096." /></a>
-  <a href="docs/assets/model-diagnostics.png"><img src="docs/assets/model-diagnostics.png" width="49%" alt="Demo-Vision-8B with medium reasoning effort, image input and verified streaming tools." /></a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-generation.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-generation.png" width="49%" alt="Demo-Vision-8B generation settings with a local context of 16,384 tokens and an output limit of 4,096." />
+  </a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-diagnostics.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/model-diagnostics.png" width="49%" alt="Demo-Vision-8B with medium reasoning effort, image input and verified streaming tools." />
+  </a>
 </p>
 
 **Settings** selects one server for the panel. **Work Status** keeps showing every saved server.
 
 <p align="center">
-  <a href="docs/assets/settings.png"><img src="docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." /></a>
-  <a href="docs/assets/work-status.png"><img src="docs/assets/work-status.png" width="49%" alt="Work Status: Studio generating and Lab idle, with separate charts and memory readings." /></a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/settings.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." />
+  </a>
+  <a href="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/work-status.png">
+    <img src="https://raw.githubusercontent.com/JoseGalRe/openchamber-extension-omlx/main/docs/assets/work-status.png" width="49%" alt="Work Status with a live chart and a collapsed server showing its current speed." />
+  </a>
 </p>
 
 </details>
@@ -86,7 +98,8 @@ Open the gear next to a model to adjust generation and token limits. Expand **Re
    on that connection. The service refuses redirects.
 2. **Save** opens Models for that server. Use **Settings → Add server** for additional origins. Select a
    server card in **Settings** to switch. Selection is local to each open panel; reopening selects the first
-   saved server. Each origin can appear once. Refresh to see changes made in another panel.
+   saved server unless you open a specific server from Work Status. Each origin can appear once.
+   Refresh to see changes made in another panel.
 3. In **Settings**, edit the name, address or key, or remove a server after confirmation. A blank key preserves
    a saved one at the same address. To change the address, enter a replacement key or explicitly remove the old
    one. Removing a connection withdraws its automatic provider. oMLX and manually registered providers remain unchanged.
@@ -115,14 +128,35 @@ The service allows one change per server at a time. It keeps each latest job in 
 upstream command and verifies residency afterwards. Closing the panel leaves an accepted operation running.
 After an interrupted operation, check the oMLX dashboard and refresh before submitting another command.
 
+### Usage
+
+Open **Usage** to compare saved servers in the panel or full page. Each row shows the current output rate,
+loaded model count, model memory, active requests and queue. A warning appears at 90% of the model memory
+limit. Select a row to inspect its history and current requests. This selection leaves **Models** and
+**Server** on their original connection. Use **Refresh** after editing connections in another window.
+
+**Today** and **Yesterday** show hourly totals. **7 days** includes today and the previous six calendar
+days. Dates follow the server clock. On a clock change, hourly labels use UTC to distinguish repeated hours.
+Expand the interval or model breakdown to see generated tokens and request counts. The history also shows
+input tokens, generation and prefill rates, and the percentage of input tokens served from cache.
+
+History comes from `GET /admin/api/usage` on the selected server using the saved key. The extension keeps
+no local history. Current periods refresh every minute while visible. If recording is disabled, access is
+limited or a server is offline, the other rows remain available. **Current requests** is read-only and
+includes concurrent generations without exposing request IDs or prompts.
+
 ## Work Status
 
 Open **Work Status → oMLX** alongside the chat to monitor all saved servers at once. Each server shows
 its own output rate, one-minute trace and peak, first generating model, memory and request counts,
 including activity from other clients.
-Hover over a server name to see its address. Use **↻** beside the oMLX title to refresh all connections
-after editing them, or **↗** to open the panel.
-Hosts without title controls show the actions inside the frame. A missing key or a failed read affects only that server.
+Click a server name or its chevron to collapse or expand its details. Collapsed cards keep showing current
+activity and output speed. A dash means the speed is unavailable. OpenChamber remembers each choice on this
+device when device storage is available. Hover over the server name to see its address.
+
+Click elsewhere on a card to open **Models** for that server. If the connection has changed or been removed,
+the panel opens **Settings** and warns you. Use **↻** beside the oMLX title to refresh the list.
+Hosts without title controls show refresh inside the frame. A missing key or a failed read affects only that server.
 Work Status runs up to four activity reads concurrently. The mobile panel supports monitoring in Models;
 Work Status depends on host support.
 
@@ -221,13 +255,14 @@ the service stopped before upgrading. To roll back to 0.2.0, restore its schema 
 Use the Node.js and pnpm versions in `package.json`. Install with `pnpm install --frozen-lockfile`.
 
 - `pnpm build` bundles the service, the provider plugin and both Solid frames.
-- `pnpm run zip` builds an installable archive in `dist/`.
+- `pnpm run zip` builds an installable archive in `dist/`. The ZIP and npm package include the extension icon.
+  The README loads screenshots and diagrams from GitHub's `main` branch.
 - `pnpm ready` runs static analysis, spelling, packaging and tests with coverage.
 
 ### oMLX API
 
 `src/omlx/api/` groups the operations in use by their OpenAPI tag. Untagged routes live under `default/`;
-`admin/activity/` contains the optional per-model activity read. `createApi(connection, signal)` binds the
+`admin/activity/` and `admin/usage/` cover live requests and calendar history. `createApi(connection, signal)` binds the
 service calls to one stored origin. `src/omlx/client/` combines the results and checks model residency before
 and after a change. The OpenCode plugin imports `default/chat/` directly to preserve streaming and cancellation.
 
