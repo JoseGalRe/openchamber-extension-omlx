@@ -50,7 +50,11 @@ export function accessibleName(element: Element): string {
 }
 
 function roleOf(element: Element): string {
-  return element.getAttribute('role') ?? element.tagName.toLowerCase().replace(/^input$/u, 'textbox');
+  const implicit = element instanceof HTMLInputElement && element.type === 'radio'
+    ? 'radio'
+    : element.tagName.toLowerCase().replace(/^input$/u, 'textbox');
+
+  return element.getAttribute('role') ?? implicit;
 }
 
 /**

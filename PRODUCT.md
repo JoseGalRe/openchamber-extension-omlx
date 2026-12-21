@@ -24,8 +24,7 @@ on a different machine from both the browser and oMLX.
 
 ## Capabilities and Constraints
 
-`main` currently provides the version display and a local service health check. The following decisions
-come from the `mvp` branch and guide future implementation:
+The local service manages multiple oMLX connections. The panel targets one server. Work Status monitors all of them.
 
 - **Models:** show activity alongside each model. Distinguish a loaded model from one configured for chat.
 - **Server:** show metrics for the selected server. Keep server totals available if per-model activity fails.
@@ -41,5 +40,5 @@ come from the `mvp` branch and guide future implementation:
 
 ## Evidence on Hand
 
-The `mvp` branch contains the working prototype, its setup instructions in `README.md` and the integration
-notes in `PLAN.md`. Use those files to check behavior before carrying a feature into `main`.
+`DESIGN.md` describes the interaction patterns. `README.md` covers setup and upgrades. The integration tests
+use a loopback server to exercise these workflows without access to a real oMLX instance.

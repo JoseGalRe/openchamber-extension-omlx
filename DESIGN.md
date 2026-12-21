@@ -64,9 +64,24 @@ refresh and `.mono` for technical identifiers.
 ## Layout
 
 - The panel uses a single column with 12px padding. Size content to the panel even on a wide desktop.
+- Keep tabs and refresh in the header. Display the selected server above Models and Server. In Settings,
+  give each saved server a radio card with separate edit and remove actions.
+- Keep one inventory with busy resident models first, then idle resident models, then models on disk.
+  Preserve server order within each group. Keep model IDs on one line with an ellipsis and retain the full
+  text for assistive technology, tooltips and confirmations. Tint resident rows and include the residency label.
+  Place the generation area chart above the inventory, alongside the counters when there is space. Use
+  a labeled vertical scale and a dashed reference for the server average. Keep the time axis visible during
+  idle periods and label missing readings explicitly.
 - The full page centers the same content at up to 960px. Its padding changes from 20px 28px to 12px
   at viewport widths of 600px or less.
-- Work Status uses a separate compact grid. The current version row fits the 48px frame in `package.json`.
+- Work Status starts at the height in `package.json` and asks the host to resize as its compact grid changes.
+  Give each server a transparent, outlined card with a background tint only on hover. Show the address
+  in the server name's tooltip and the card's accessible name. Publish refresh and open-panel controls
+  in the host's section title. The SDK uses one label for the button, tooltip and accessible name.
+  Use `↻` for refresh and `↗` for opening the panel. Keep the localized frame buttons available until
+  the host accepts the controls.
+  Fit the rate, a line chart and the peak on one row per server.
+  Retain scrolling if resizing is unavailable.
 
 ## Elevation & Depth
 
@@ -87,4 +102,4 @@ explain unavailable data where the value would normally appear.
 
 - Keep the active server and the target model identifiable when space is tight.
 - Keep feedback readable with reduced motion enabled. A spinning icon alone cannot convey progress.
-- Avoid repeating panel controls in Work Status.
+- Keep model operations and connection editing in the panel. Work Status monitors all saved servers.

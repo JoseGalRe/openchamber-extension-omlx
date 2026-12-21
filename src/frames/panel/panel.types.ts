@@ -1,3 +1,4 @@
+import type { ServiceHost } from '../api/api.types.ts';
 import type { LocaleHost } from '../locale/locale.types.ts';
 import type { SectionStorage } from '../sections/sections.types.ts';
 
@@ -8,7 +9,7 @@ export type PanelProps = {
   /**
    * Frame-local SDK bridge.
    */
-  readonly host: LocaleHost;
+  readonly host: LocaleHost & ServiceHost;
   /**
    * Device preferences when advertised by the host.
    */

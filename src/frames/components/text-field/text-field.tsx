@@ -31,6 +31,10 @@ export function TextField(props: FieldProps): JSX.Element {
       input?.setAttribute('maxlength', String(props.maxLength));
     }
 
+    if (props.required) {
+      input?.setAttribute('required', '');
+    }
+
     if (props.spellcheck !== undefined) {
       input?.setAttribute('spellcheck', String(props.spellcheck));
     }

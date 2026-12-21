@@ -5,10 +5,10 @@ import { mountView } from 'frames/testing/testing.ts';
 
 import { ResourceView } from './resource-view.tsx';
 
-import type { ResourceState } from './resource-view.types.ts';
+import type { NamedResource, ResourceState } from './resource-view.types.ts';
 
 it('shows loading, error or content and keeps the last value after a refresh error', () => {
-  const [resource, setResource] = createSignal<ResourceState<{ readonly name: string }>>({ status: 'loading' });
+  const [resource, setResource] = createSignal<ResourceState<NamedResource>>({ status: 'loading' });
 
   const { dispose, root } = mountView(() => (
     <ResourceView errorTitle="Thing unavailable" lines={2} resource={resource()}>

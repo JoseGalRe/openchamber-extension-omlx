@@ -1,4 +1,4 @@
-import { createContext, createSignal, onCleanup } from 'solid-js';
+import { createContext, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { translate } from 'openchamber/i18n/i18n.ts';
 
@@ -28,14 +28,17 @@ export function createLocale(host: LocaleHost): FrameLocale {
 
   const t: Translator = (key, values) => translate(locale(), key, values);
 
-  const stop = host.onLocale?.((language) => {
-    setLocale(language);
-    document.documentElement.lang = language;
+  let stop: (() => void) | undefined;
+
+  // A ready bridge can deliver the initial language synchronously.
+  onSettled(() => {
+    stop = host.onLocale?.((language) => {
+      setLocale(language);
+      document.documentElement.lang = language;
+    });
   });
 
-  if (stop) {
-    onCleanup(stop);
-  }
+  onCleanup(() => stop?.());
 
   return {
     get language() {

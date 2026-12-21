@@ -11,11 +11,15 @@ export type FieldProps = TextFieldProps & {
   /**
    * Value of the input's `inputmode` attribute, such as `numeric` for a count, which picks the on-screen keyboard.
    */
-  readonly inputMode?: 'numeric' | 'text';
+  readonly inputMode?: 'numeric' | 'text' | 'url';
   /**
    * Maximum number of characters the input accepts.
    */
   readonly maxLength?: number;
+  /**
+   * Whether the field is mandatory in the host form.
+   */
+  readonly required?: boolean;
   /**
    * Whether the browser may spell-check the input.
    */

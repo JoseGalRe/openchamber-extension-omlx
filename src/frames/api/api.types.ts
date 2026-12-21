@@ -1,0 +1,100 @@
+import type { Activity } from 'omlx/activity/activity.types.ts';
+import type { Result } from 'omlx/client/client.types.ts';
+import type { Command, Job, Snapshot } from 'omlx/models/models.types.ts';
+import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
+import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
+
+/**
+ * Host bridge used by the frames.
+ */
+export type ServiceHost = {
+  /**
+   * Local service response from OpenChamber.
+   *
+   * @param request Authenticated service request.
+   *
+   * @example host.serviceRequest(request)
+   *
+   * @returns Local service response from OpenChamber.
+   */
+  serviceRequest: (request: GuestRequest) => Promise<GuestRequestResult>;
+};
+
+/**
+ * Result of saving or removing a connection.
+ */
+export type Saved = {
+  /**
+   * Stable identifier within the owning catalog.
+   */
+  id: number;
+  /**
+   * Connections in stable ID order.
+   */
+  servers: ServerInfo[];
+};
+
+/**
+ * Typed operations exposed through the host bridge.
+ */
+export type Api = {
+  /**
+   * Live server counters.
+   *
+   * @param server Selected server.
+   *
+   * @example api.activity(server)
+   *
+   * @returns Live server counters.
+   */
+  activity: (server: ServerRef) => Promise<Result<Activity>>;
+  /**
+   * Accepted job or failure code.
+   *
+   * @param server Selected server.
+   * @param input Validated operation input.
+   *
+   * @example api.change(server, input)
+   *
+   * @returns Accepted job or failure code.
+   */
+  change: (server: ServerRef, input: Command) => Promise<Result<Job>>;
+  /**
+   * Validated server inventory.
+   *
+   * @param server Selected server.
+   *
+   * @example api.inspect(server)
+   *
+   * @returns Validated server inventory.
+   */
+  inspect: (server: ServerRef) => Promise<Result<Snapshot>>;
+  /**
+   * Available servers.
+   *
+   * @example api.list()
+   *
+   * @returns Available servers.
+   */
+  list: () => Promise<Result<ServerInfo[]>>;
+  /**
+   * Remaining connections and removed ID.
+   *
+   * @param server Selected server.
+   *
+   * @example api.remove(target)
+   *
+   * @returns Remaining connections and removed ID.
+   */
+  remove: (server: ServerRef) => Promise<Result<Saved>>;
+  /**
+   * Updated connections and saved ID.
+   *
+   * @param input Validated operation input.
+   *
+   * @example api.save(input)
+   *
+   * @returns Updated connections and saved ID.
+   */
+  save: (input: ServerInput) => Promise<Result<Saved>>;
+};

@@ -30,6 +30,8 @@ describe('frame locale', () => {
       expect(locale.language).toBe('en');
       expect(locale.t('common.cancel')).toBe('Cancel');
 
+      await flush();
+
       onLocale.mock.calls[0]?.[0]('es');
 
       await flush();

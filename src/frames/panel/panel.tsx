@@ -1,33 +1,413 @@
-import { untrack } from 'solid-js';
+import { createMemo, createSignal, onCleanup, onSettled, Show, untrack } from 'solid-js';
 
-import packageJson from '#root/package.json' with { type: 'json' };
-
-import { Section } from '../components/section/section.tsx';
+import { createApi } from '../api/api.ts';
+import { SpeedTrace } from '../components/activity/activity.tsx';
+import { Button } from '../components/button/button.tsx';
+import { IconButton } from '../components/icon-button/icon-button.tsx';
+import { RefreshIcon } from '../components/refresh-icon/refresh-icon.tsx';
+import { Tabs } from '../components/tabs/tabs.tsx';
 import { createLocale, Locale } from '../locale/locale.ts';
+import { createActivity } from '../monitor/monitor.ts';
 import { createSectionPreferences, Sections } from '../sections/sections.ts';
 
+import { ModelsTab } from './tabs/models/models.tsx';
+import { ServerTab } from './tabs/server/server.tsx';
+import { SettingsTab } from './tabs/settings/settings.tsx';
+
 import type { PanelProps } from './panel.types.ts';
+import type { Command, Job, Problem, Snapshot } from 'omlx/models/models.types.ts';
+import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
 import type { JSX } from '@solidjs/web';
 
 /**
- * Hosts the shared panel and page controls.
+ * Hosts the model inventory, server diagnostics and connection editor.
  *
- * @param props Frame bridge and optional device storage.
+ * @param props Panel bridge and optional device storage.
  *
- * @returns The localized extension panel.
+ * @returns The localized panel or full page.
  */
 export function Panel(props: PanelProps): JSX.Element {
-  const locale = createLocale(untrack(() => props.host));
+  const host = untrack(() => props.host);
+
+  const api = createApi(host);
   const sections = createSectionPreferences(() => props.storage);
+  const locale = createLocale(host);
+
   const { t } = locale;
+
+  const [tab, setTab] = createSignal('models');
+  const [servers, setServers] = createSignal<ServerInfo[]>([]);
+  const [selected, setSelected] = createSignal<ServerInfo>();
+  const [listError, setListError] = createSignal<null | Problem>(null);
+  const [listing, setListing] = createSignal(false);
+  const [saving, setSaving] = createSignal(false);
+  const [view, setView] = createSignal<Snapshot>();
+  const [staleList, setStaleList] = createSignal(false);
+  const [updated, setUpdated] = createSignal<Date>();
+  const [error, setError] = createSignal<null | Problem>(null);
+  const [operation, setOperation] = createSignal<Job | null>(null);
+  const [changeError, setChangeError] = createSignal<null | Problem>(null);
+  const [reading, setReading] = createSignal(false);
+  const [sending, setSending] = createSignal(false);
+
+  const isPending = () => operation()?.status === 'pending';
+
+  const problem = createMemo(() => {
+    return error() ?? view()?.inventoryError ?? view()?.statusError ?? view()?.catalogError;
+  });
+
+  const monitor = createActivity(api.activity, () => {
+    if (listing() || listError()) {
+      return undefined;
+    }
+
+    return tab() === 'models' && view() && !error() && !view()?.inventoryError
+      && !view()?.statusError && !reading() && !isPending()
+      ? selected()
+      : undefined;
+  });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isDisposed = false;
+
+  // Solid batches signal updates. A second click can arrive before disabled controls render.
+  let isWriting = false;
+  let sequence = 0;
+
+  function schedule(job: Job | null) {
+    clearTimeout(timer);
+
+    const server = selected();
+
+    if (server && !isDisposed && !document.hidden && job?.status === 'pending') {
+      timer = setTimeout(() => void refresh(server), 2000);
+    }
+  }
+
+  function select(server: ServerInfo | undefined) {
+    const previous = selected();
+
+    clearTimeout(timer);
+    sequence++;
+
+    setReading(false);
+    setSelected(server);
+    setChangeError(null);
+
+    if (server?.id !== previous?.id || server?.revision !== previous?.revision) {
+      setView(undefined);
+      setStaleList(false);
+      setError(null);
+      setOperation(null);
+      setUpdated(undefined);
+    }
+
+    if (server) {
+      void refresh(server);
+    } else {
+      setTab('settings');
+    }
+  }
+
+  async function reload() {
+    clearTimeout(timer);
+    setListing(true);
+
+    const result = await api.list();
+
+    if (isDisposed) {
+      return;
+    }
+
+    setListing(false);
+    setListError(result.error);
+
+    if (result.error) {
+      setError(result.error);
+
+      return;
+    }
+
+    setServers(result.value);
+    select(result.value.find((server) => server.id === selected()?.id) ?? result.value[0]);
+  }
+
+  async function submit(input: ServerInput | ServerRef): Promise<null | Problem> {
+    if (isWriting || listing()) {
+      return 'busy';
+    }
+
+    isWriting = true;
+    setSaving(true);
+
+    const result = 'name' in input ? await api.save(input) : await api.remove(input);
+
+    isWriting = false;
+
+    if (isDisposed) {
+      return null;
+    }
+
+    setSaving(false);
+
+    if (result.error) {
+      schedule(operation());
+
+      return result.error;
+    }
+
+    const { id, servers: next } = result.value;
+
+    const activeId = 'name' in input ? id : selected()?.id;
+
+    setServers(next);
+    setListError(null);
+    select(next.find((server) => server.id === activeId) ?? next[0]);
+
+    if ('name' in input) {
+      setTab('models');
+    }
+
+    return null;
+  }
+
+  async function refresh(server: ServerInfo) {
+    clearTimeout(timer);
+
+    const serial = ++sequence;
+
+    setReading(true);
+
+    const result = await api.inspect(server);
+
+    if (isDisposed || serial !== sequence) {
+      return;
+    }
+
+    setReading(false);
+    setError(result.error);
+
+    if (result.error) {
+      return;
+    }
+
+    const current = result.value;
+
+    if (current.origin !== server.origin) {
+      setError('stale');
+
+      return;
+    }
+
+    const previous = operation();
+
+    if (isPending() && previous?.jobId !== current.job?.jobId) {
+      setChangeError('unknown');
+    }
+
+    const last = view();
+
+    const retain = current.inventoryError && last?.origin === current.origin
+      && last.models.length > 0 && ['invalid-data', 'timeout', 'unreachable'].includes(current.inventoryError);
+
+    setOperation(current.job);
+    setStaleList(Boolean(retain));
+    setView(retain ? { ...current, models: last.models } : current);
+
+    if (!retain) {
+      setUpdated(new Date());
+    }
+
+    schedule(current.job);
+  }
+
+  async function change(input: Command) {
+    const server = selected();
+
+    if (isWriting || !server || reading() || isPending() || error() || listing()) {
+      return;
+    }
+
+    isWriting = true;
+    setSending(true);
+    setChangeError(null);
+    setOperation(null);
+
+    const result = await api.change(server, input);
+
+    isWriting = false;
+
+    if (isDisposed) {
+      return;
+    }
+
+    setSending(false);
+    setOperation(result.value);
+    setChangeError(result.error);
+    await refresh(server);
+  }
+
+  function visibility() {
+    const server = selected();
+
+    if (document.hidden) {
+      clearTimeout(timer);
+    } else if (server && isPending() && !reading() && !listing() && !saving()) {
+      void refresh(server);
+    }
+  }
+
+  onSettled(() => {
+    document.addEventListener('visibilitychange', visibility);
+    void reload();
+  });
+
+  onCleanup(() => {
+    isDisposed = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', visibility);
+  });
 
   return (
     <Locale value={locale}>
       <Sections value={sections}>
         <div class="panel-shell">
-          <Section id="extension" title="oMLX">
-            <span class="muted">{t('common.version', { version: packageJson.version })}</span>
-          </Section>
+          <header class="panel-header">
+            <Tabs
+              activeId={tab()}
+              items={[
+                { id: 'models', label: t('common.models') },
+                { id: 'server', label: t('common.server') },
+                { id: 'settings', label: t('settings.title') },
+              ]}
+              onChange={(id) => {
+                if (!saving()) {
+                  setTab(id);
+                }
+              }}
+            />
+
+            <IconButton
+              disabled={reading() || listing() || sending() || saving()}
+              label={t('common.refresh')}
+              onClick={() => void reload()}
+              turning={reading() || listing()}>
+              <RefreshIcon />
+            </IconButton>
+          </header>
+
+          <div class="tab-page">
+            <Show when={tab() === 'settings' ? listError() : problem()}>
+              {(issue) => <p class="outcome error-text" role="alert">{t(`error.${issue()}`)}</p>}
+            </Show>
+
+            <Show when={sections.failed()}><p class="outcome" role="alert">{t('common.preferences')}</p></Show>
+
+            <Show when={!selected() && listing()}><p role="status">{t('settings.opening')}</p></Show>
+
+            <Show when={tab() === 'settings' && !listError() && (selected() || !listing())}>
+              <SettingsTab
+                active={selected()?.id}
+                busy={saving() || sending() || listing()}
+                select={select}
+                servers={servers()}
+                submit={submit}
+              />
+            </Show>
+
+            <Show when={!selected() && !listing() && !listError() && tab() !== 'settings'}>
+              <Button label={t('settings.new')} onClick={() => setTab('settings')} />
+            </Show>
+
+            <Show when={tab() !== 'settings'}>
+              <Show when={selected()}>
+                {(server) => (
+                  <div class="row">
+                    <div class="row-start">
+                      <strong>{server().name}</strong>
+
+                      <span class="muted compact">{`oMLX ${view()?.version ?? ''}`}</span>
+                    </div>
+
+                    <Show when={view() && !error()}>
+                      <span class="row-start compact success-text">
+                        <span class="dot" data-tone="success" />
+
+                        {t('server.online')}
+                      </span>
+                    </Show>
+                  </div>
+                )}
+              </Show>
+
+              <Show when={(error() || staleList()) && view()}><p class="outcome muted">{t('common.stale')}</p></Show>
+
+              <Show when={changeError() ?? operation()?.error}>
+                {(issue) => <p class="outcome error-text" role="alert">{t(`error.${issue()}`)}</p>}
+              </Show>
+
+              <Show when={!changeError() && operation()}>
+                {(job) => (
+                  <Show when={!job().error}>
+                    <p class="outcome" role="status">
+                      {t(job().status === 'pending' ? 'models.pending' : `models.done-${job().command.action}`, { id: job().command.id })}
+                    </p>
+                  </Show>
+                )}
+              </Show>
+
+              <Show when={!view() && reading()}><p role="status">{t('common.reading')}</p></Show>
+
+              <Show when={tab() === 'models' && selected() && (!view() || (view()?.inventoryError && !staleList()))}>
+                <SpeedTrace sample={undefined} />
+              </Show>
+
+              <Show when={view()}>
+                {(data) => (
+                  <>
+                    <Show
+                      fallback={(
+                        <Show
+                          fallback={(
+                            <p class="outcome">
+                              {t('models.resident')}
+
+                              {': '}
+
+                              {t('models.count', { loaded: data().loaded, total: data().total })}
+                            </p>
+                          )}
+                          when={!data().inventoryError || staleList()}>
+                          <Show when={monitor.issue()}>{(issue) => <p class="outcome error-text">{t(`error.${issue()}`)}</p>}</Show>
+
+                          <ModelsTab
+                            change={(input) => void change(input)}
+                            disabled={Boolean(monitor.issue() || error()) || reading() || listing() || sending() || isPending()}
+                            sample={monitor.sample()}
+                            view={data()}
+                          />
+                        </Show>
+                      )}
+                      when={tab() === 'server'}>
+                      <ServerTab stale={Boolean(error())} view={data()} />
+                    </Show>
+
+                    <footer class="tab-footnote num">
+                      <span>{tab() === 'models' ? `oMLX · ${data().origin.replace(/^https?:\/\//, '')}` : t('server.local')}</span>
+
+                      <Show when={updated()}>
+                        {(at) => (
+                          <span>
+                            {t('common.updated', { time: at().toLocaleTimeString(locale.language, { timeStyle: 'short' }) })}
+                          </span>
+                        )}
+                      </Show>
+                    </footer>
+                  </>
+                )}
+              </Show>
+            </Show>
+          </div>
         </div>
       </Sections>
     </Locale>

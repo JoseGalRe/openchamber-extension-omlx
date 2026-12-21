@@ -3,6 +3,16 @@ import type { JSX } from '@solidjs/web';
 import type { Accessor } from 'solid-js';
 
 /**
+ * Minimal resource used to check retained content after a failed refresh.
+ */
+export type NamedResource = {
+  /**
+   * Display name from the last successful read.
+   */
+  readonly name: string;
+};
+
+/**
  * Load state of a resource read from the local service.
  */
 export type ResourceStatus = 'error' | 'loading' | 'ready';
