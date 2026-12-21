@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
+import type { RunCommand } from './stable.types.ts';
+
 const { download, run } = vi.hoisted(() => ({
   download: vi.fn<() => null | string>(),
-  run: vi.fn<(command: string, args: string[], options: { input?: string }) => Buffer | string>(),
+  run: vi.fn<RunCommand>(),
 }));
 
 vi.mock('node:child_process', () => ({ execFileSync: run }));

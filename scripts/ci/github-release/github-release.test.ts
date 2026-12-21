@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import packageJson from '#root/package.json' with { type: 'json' };
 import { assetName } from '#root/scripts/release/metadata/metadata.ts';
 
+import type { ReleaseView } from './github-release.types.ts';
+
 const tag = `v${packageJson.version}`;
 const asset = assetName(packageJson.name, packageJson.version);
 
 const { view, write } = vi.hoisted(() => ({
-  view: vi.fn<() => { error?: Error; status: null | number; stderr?: string; stdout?: string }>(),
+  view: vi.fn<() => ReleaseView>(),
   write: vi.fn<(command: string, args: string[]) => void>(),
 }));
 
