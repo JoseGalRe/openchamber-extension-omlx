@@ -4,8 +4,10 @@ import { expect, it } from 'vite-plus/test';
 
 import { createService } from './service.ts';
 
-async function listen(token: string): Promise<{ origin: string; stop: () => Promise<void> }> {
-  const server = createService(token);
+import type { TestService } from './service.types.ts';
+
+async function listen(token: string): Promise<TestService> {
+  const server = createService(token, '/unused');
 
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

@@ -1,26 +1,249 @@
 import { createServer } from 'node:http';
 
-import type { Server } from 'node:http';
+import { createClient } from 'omlx/client/client.ts';
+import { command } from 'omlx/models/models.ts';
+import { serverInput, serverRef } from 'omlx/servers/servers.ts';
+
+import { createJobs } from '../jobs/jobs.ts';
+import { openServers } from '../servers/servers.ts';
+
+import type { Jobs } from '../jobs/jobs.types.ts';
+import type { ServerStore } from '../servers/servers.types.ts';
+import type { Send, Target } from './service.types.ts';
+import type { Client } from 'omlx/client/client.types.ts';
+import type { Connection } from 'omlx/connection/connection.types.ts';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+
+async function readBody(request: IncomingMessage): Promise<unknown> {
+  let body = '';
+
+  request.setEncoding('utf8');
+
+  for await (const chunk of request) {
+    body += chunk;
+
+    if (body.length > 16_384) {
+      return null;
+    }
+  }
+
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Creates the loopback service used by the extension host.
+ * Creates the authenticated loopback service without opening storage until needed.
  *
- * @param token Bearer token supplied by OpenChamber for this process.
+ * @param token Service token issued by the host.
+ * @param directory Private extension data directory.
  *
- * @returns An HTTP server ready to bind to the host's port.
+ * @returns An HTTP server ready to listen.
  */
-export function createService(token: string): Server {
-  return createServer((request, response) => {
-    response.setHeader('Cache-Control', 'no-store');
+export function createService(token: string, directory: string): Server {
+  const shutdown = new AbortController();
+  const operations = new Map<number, Jobs>();
+  const deniedUntil = new Map<number, number>();
+
+  let opening: Promise<null | ServerStore> | undefined;
+
+  async function open(): Promise<null | ServerStore> {
+    try {
+      return await openServers(directory);
+    } catch {
+      opening = undefined;
+
+      return null;
+    }
+  }
+
+  function edit(store: ServerStore, isSave: boolean, body: unknown, send: Send): void {
+    const input = isSave ? serverInput.safeParse(body).data : serverRef.safeParse(body).data;
+
+    if (!input) {
+      return send(400, { error: 'invalid-server' });
+    }
+
+    const target = 'name' in input ? input.target : input;
+
+    if (target && operations.get(target.id)?.current()?.status === 'pending') {
+      return send(409, { error: 'busy' });
+    }
+
+    const result = 'name' in input ? store.save(input) : (store.remove(input) ? input.id : 'stale');
+
+    if (typeof result !== 'number') {
+      return send(409, { error: result });
+    }
+
+    operations.delete(result);
+    deniedUntil.delete(result);
+
+    return send(200, { id: result, servers: store.list() });
+  }
+
+  async function activity(context: Target, client: Client): Promise<void> {
+    const { send, store, target } = context;
+
+    const isSkip = (deniedUntil.get(target.id) ?? 0) > Date.now();
+    const result = await client.activity(isSkip);
+
+    if (!store.connection(target)) {
+      return send(409, { error: 'stale' });
+    }
+
+    if (result.error) {
+      return send(502, { error: result.error });
+    }
+
+    const issue = result.value.detailError;
+
+    if (!isSkip && (issue === 'unauthorized' || issue === 'forbidden')) {
+      deniedUntil.set(target.id, Date.now() + 60_000);
+    }
+
+    return send(200, result.value);
+  }
+
+  async function inspect(context: Target, client: Client): Promise<void> {
+    const { send, store, target } = context;
+
+    const initial = operations.get(target.id)?.current();
+    const result = await client.inspect();
+
+    if (!store.connection(target)) {
+      return send(409, { error: 'stale' });
+    }
+
+    if (result.error) {
+      return send(502, { error: result.error });
+    }
+
+    // A read that raced a completed command can still carry pre-command residency.
+    // Keep the pending state until the next read starts after completion.
+    const latest = operations.get(target.id)?.current();
+
+    if (latest && initial?.jobId !== latest.jobId && latest.status !== 'pending') {
+      return send(409, { error: 'stale' });
+    }
+
+    const job = initial?.status === 'pending' ? initial : latest ?? null;
+
+    store.publish(target, result.value);
+
+    return send(200, { ...result.value, job });
+  }
+
+  function change(context: Target, connection: Connection, body: unknown): void {
+    const { send, target } = context;
+
+    const jobs = operations.get(target.id) ?? createJobs();
+    const input = command.safeParse(body).data;
+
+    if (!input || input.origin !== connection.origin) {
+      return send(400, { error: input ? 'stale' : 'rejected' });
+    }
+
+    operations.set(target.id, jobs);
+
+    const client = createClient(connection, shutdown.signal);
+    const result = jobs.start(input, () => client.change(input));
+
+    return result ? send(202, result) : send(409, { error: 'busy' });
+  }
+
+  function dispatch(
+    store: ServerStore,
+    path: string,
+    route: null | RegExpExecArray,
+    body: unknown,
+    response: ServerResponse,
+    send: Send,
+  ): Promise<void> | void {
+    if (path === '/servers') {
+      return send(200, store.list());
+    }
+
+    if (!route) {
+      return edit(store, path === '/servers/save', body, send);
+    }
+
+    const target = serverRef.safeParse({ id: Number(route[1]), revision: Number(route[2]) }).data;
+    const connection = target && store.connection(target);
+
+    if (!target || !connection) {
+      return send(409, { error: 'stale' });
+    }
+
+    const context = { send, store, target };
+
+    if (route[3] === 'commands') {
+      return change(context, connection, body);
+    }
+
+    const closed = new AbortController();
+
+    response.on('close', () => closed.abort());
+
+    const client = createClient(connection, AbortSignal.any([shutdown.signal, closed.signal]));
+
+    return route[3] === 'activity' ? activity(context, client) : inspect(context, client);
+  }
+
+  async function serve(request: IncomingMessage, response: ServerResponse) {
+    function send(status: number, payload: unknown) {
+      response.writeHead(status, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(payload));
+    }
 
     if (!token || request.headers.authorization !== `Bearer ${token}`) {
-      response.writeHead(401).end();
-    } else if (request.url !== '/health') {
-      response.writeHead(404).end();
-    } else if (request.method === 'GET') {
-      response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ready: true }));
-    } else {
-      response.writeHead(405, { Allow: 'GET' }).end();
+      return send(401, { error: 'unauthorized' });
     }
+
+    const path = String(request.url);
+    const route = /^\/servers\/(\d+)\/(\d+)\/(snapshot|commands|activity)$/.exec(path);
+    const isSave = path === '/servers/save';
+    const isRemove = path === '/servers/remove';
+
+    if (path !== '/health' && path !== '/servers' && !isSave && !isRemove && !route) {
+      return send(404, { error: 'rejected' });
+    }
+
+    const method = isSave || isRemove || route?.[3] === 'commands' ? 'POST' : 'GET';
+
+    if (request.method !== method) {
+      response.setHeader('Allow', method);
+
+      return send(405, { error: 'rejected' });
+    }
+
+    if (path === '/health') {
+      return send(200, { ready: true });
+    }
+
+    const body = method === 'POST' ? await readBody(request) : null;
+
+    opening ??= open();
+
+    const store = await opening;
+
+    return store ? dispatch(store, path, route, body, response, send) : send(503, { error: 'configuration' });
+  }
+
+  const server = createServer({ headersTimeout: 8000, requestTimeout: 10_000 }, (request, response) => {
+    void serve(request, response).catch(() => {
+      response.writeHead(500, { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' });
+
+      response.end(JSON.stringify({ error: request.url?.endsWith('/commands') ? 'unknown' : 'storage' }));
+    });
   });
+
+  server.on('close', () => {
+    shutdown.abort();
+    void opening?.then((store) => store?.close());
+  });
+
+  return server;
 }

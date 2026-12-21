@@ -2,12 +2,13 @@ import { createService } from './openchamber/service/service.ts';
 
 const port = Number(process.env.OPENCHAMBER_SERVICE_PORT);
 const token = process.env.OPENCHAMBER_SERVICE_TOKEN;
+const directory = process.env.OPENCHAMBER_SERVICE_DATA_DIR;
 
-if (!token || !Number.isSafeInteger(port) || port < 1 || port > 65_535) {
-  throw new Error('oMLX requires a service port and token from OpenChamber.');
+if (!token || !directory || !Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+  throw new Error('oMLX requires a service port, token and data directory from OpenChamber.');
 }
 
-const server = createService(token);
+const server = createService(token, directory);
 
 function stop(): void {
   server.close();
