@@ -6,16 +6,13 @@ import { IconButton } from '../components/icon-button/icon-button.tsx';
 import { OpenPanelIcon } from '../components/open-panel-icon/open-panel-icon.tsx';
 import { RefreshIcon } from '../components/refresh-icon/refresh-icon.tsx';
 import { createLocale, Locale } from '../locale/locale.ts';
-import { createActivity } from '../monitor/monitor.ts';
+import { createActivity, createActivityReader } from '../monitor/monitor.ts';
 
-import type { ActivityReader } from '../monitor/monitor.types.ts';
 import type { StatusProps } from './status.types.ts';
 import type { Problem } from 'omlx/models/models.types.ts';
 import type { ServerInfo } from 'omlx/servers/servers.types.ts';
 import type { GuestStatusControl, GuestStatusControlEvent } from '@openchamber/sdk';
 import type { JSX } from '@solidjs/web';
-
-const MAX_CONCURRENT_READS = 4;
 
 /**
  * Monitors saved servers independently of the panel's inventory and operations.
@@ -38,37 +35,13 @@ export function StatusSection(props: StatusProps): JSX.Element {
   const [directory, setDirectory] = createSignal<null | string>();
   const [inHeader, setInHeader] = createSignal(false);
 
-  const waiting: (() => void)[] = [];
+  const read = createActivityReader(api.activity);
 
-  let available = MAX_CONCURRENT_READS;
   let height = 0;
   let isDisposed = false;
   let isListing = false;
   let stopDirectory: (() => void) | undefined;
   let stopControls: (() => void) | undefined;
-
-  const read: ActivityReader = async (server, isPaused) => {
-    if (available > 0) {
-      available--;
-    } else {
-      await new Promise<void>((resolve) => {
-        waiting.push(resolve);
-      });
-    }
-
-    try {
-      return isPaused() ? undefined : await api.activity(server);
-    } finally {
-      // Hand the slot directly to the oldest waiter so busy servers cannot starve idle ones.
-      const next = waiting.shift();
-
-      if (next) {
-        next();
-      } else {
-        available++;
-      }
-    }
-  };
 
   async function reload(): Promise<void> {
     if (isListing) {

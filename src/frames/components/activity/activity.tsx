@@ -14,7 +14,15 @@ function number(value: null | number, language: string) {
   return value === null ? '—' : value.toLocaleString(language, { maximumFractionDigits: 1 });
 }
 
-function rate(value: null | number, language: string) {
+/**
+ * Format a measured token rate without substituting zero for missing data.
+ *
+ * @param value Tokens per second, when known.
+ * @param language Active locale.
+ *
+ * @returns Localized rate with units or a dash.
+ */
+export function rate(value: null | number, language: string): string {
   return value === null ? '—' : `${number(value, language)} tok/s`;
 }
 

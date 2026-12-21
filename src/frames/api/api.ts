@@ -4,6 +4,7 @@ import { activity } from 'omlx/activity/activity.ts';
 import { chatSettings } from 'omlx/generation/generation.ts';
 import { job, problems, snapshot } from 'omlx/models/models.ts';
 import { serverList } from 'omlx/servers/servers.ts';
+import { usage } from 'omlx/usage/usage.ts';
 
 import type { Api, ServiceHost } from './api.types.ts';
 import type { Result } from 'omlx/client/client.types.ts';
@@ -75,6 +76,9 @@ export function createApi(host: ServiceHost): Api {
     },
     save: (input: ServerInput) => {
       return call({ body: JSON.stringify(input), method: 'POST', path: '/servers/save' }, saved);
+    },
+    usage: ({ id, revision }, range) => {
+      return call({ method: 'GET', path: `/servers/${id}/${revision}/usage/${range}` }, usage);
     },
   };
 }

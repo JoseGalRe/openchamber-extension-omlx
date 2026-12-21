@@ -24,10 +24,13 @@ on a different machine from both the browser and oMLX.
 
 ## Capabilities and Constraints
 
-The local service manages multiple oMLX connections. The panel targets one server. Work Status monitors all of them.
+The local service manages multiple oMLX connections. Models and Server target one server. Usage and Work Status
+monitor all saved servers.
 
 - **Models:** show activity alongside each model. Distinguish a loaded model from one configured for chat.
 - **Server:** show metrics for the selected server. Keep server totals available if per-model activity fails.
+- **Usage:** compare live activity and inspect one server's calendar history and current requests. Keep this
+  selection independent of the target for model operations.
 - **Work Status:** summarize server and model activity without requiring the panel to be open.
 - **Connections:** keep server settings in extension-owned SQLite storage. Keep saved keys out of the frames.
 - **Model settings:** open the gear in Models to manage chat visibility, local context and generation settings

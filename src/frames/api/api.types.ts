@@ -3,6 +3,7 @@ import type { Result } from 'omlx/client/client.types.ts';
 import type { ChatEdit, ChatSettings } from 'omlx/generation/generation.types.ts';
 import type { Command, Job, Snapshot } from 'omlx/models/models.types.ts';
 import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
+import type { Period, Usage } from 'omlx/usage/usage.types.ts';
 import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
 
 /**
@@ -110,4 +111,15 @@ export type Api = {
    * @returns Updated connections and saved ID.
    */
   save: (input: ServerInput) => Promise<Result<Saved>>;
+  /**
+   * Read history independently from live activity.
+   *
+   * @param server Saved server and revision.
+   * @param range Server calendar range.
+   *
+   * @example api.usage(server, 'today')
+   *
+   * @returns Historical counts or a public error.
+   */
+  usage: (server: ServerRef, range: Period) => Promise<Result<Usage>>;
 };

@@ -1,11 +1,48 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
 
 import type { ActivityReader, Monitor, Point, Sample } from './monitor.types.ts';
+import type { Api } from 'frames/api/api.types.ts';
 import type { Activity } from 'omlx/activity/activity.types.ts';
 import type { Problem } from 'omlx/models/models.types.ts';
 import type { ServerInfo } from 'omlx/servers/servers.types.ts';
 
 export const HISTORY_MS = 60_000;
+
+/**
+ * Share four activity slots across the servers in one frame.
+ *
+ * @param activity Authenticated read through the host.
+ *
+ * @returns A reader that skips work for disposed or hidden monitors.
+ */
+export function createActivityReader(activity: Api['activity']): ActivityReader {
+  const waiting: (() => void)[] = [];
+
+  let available = 4;
+
+  return async (server, isPaused) => {
+    if (available > 0) {
+      available--;
+    } else {
+      await new Promise<void>((resolve) => {
+        waiting.push(resolve);
+      });
+    }
+
+    try {
+      return isPaused() ? undefined : await activity(server);
+    } finally {
+      // Hand the slot directly to the oldest waiter so busy servers cannot starve idle ones.
+      const next = waiting.shift();
+
+      if (next) {
+        next();
+      } else {
+        available++;
+      }
+    }
+  };
+}
 
 function outputSpeed(data: Activity): null | number {
   if (data.detailError) {

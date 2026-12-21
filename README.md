@@ -115,6 +115,23 @@ The service allows one change per server at a time. It keeps each latest job in 
 upstream command and verifies residency afterwards. Closing the panel leaves an accepted operation running.
 After an interrupted operation, check the oMLX dashboard and refresh before submitting another command.
 
+### Usage
+
+Open **Usage** to compare saved servers in the panel or full page. Each row shows the current output rate,
+loaded model count, model memory, active requests and queue. A warning appears at 90% of the model memory
+limit. Select a row to inspect its history and current requests. This selection leaves **Models** and
+**Server** on their original connection. Use **Refresh** after editing connections in another window.
+
+**Today** and **Yesterday** show hourly totals. **7 days** includes today and the previous six calendar
+days. Dates follow the server clock. On a clock change, hourly labels use UTC to distinguish repeated hours.
+Expand the interval or model breakdown to see generated tokens and request counts. The history also shows
+input tokens, generation and prefill rates, and the percentage of input tokens served from cache.
+
+History comes from `GET /admin/api/usage` on the selected server using the saved key. The extension keeps
+no local history. Current periods refresh every minute while visible. If recording is disabled, access is
+limited or a server is offline, the other rows remain available. **Current requests** is read-only and
+includes concurrent generations without exposing request IDs or prompts.
+
 ## Work Status
 
 Open **Work Status → oMLX** alongside the chat to monitor all saved servers at once. Each server shows

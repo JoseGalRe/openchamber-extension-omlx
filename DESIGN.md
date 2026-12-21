@@ -83,6 +83,9 @@ refresh and `.mono` for technical identifiers.
   idle periods and label missing readings explicitly.
 - The full page centers the same content at up to 960px with 20px vertical and 28px horizontal padding.
   At viewport widths of 600px or less, use the panel spacing.
+- In Usage, keep all server rows above the selected history. Pair the selected tint with a pressed state,
+  move memory below the counters at narrow widths and keep period controls available on mobile.
+  Provide exact interval counts alongside the chart. Keep request details separate from historical totals.
 - Work Status starts at the height in `package.json` and asks the host to resize as its compact grid changes.
   Give each server a transparent, outlined card with a background tint only on hover. Show the address
   in the server name's tooltip and the card's accessible name. Publish refresh and open-panel controls

@@ -13,6 +13,7 @@ import { createSectionPreferences, Sections } from '../sections/sections.ts';
 import { ModelsTab } from './tabs/models/models.tsx';
 import { ServerTab } from './tabs/server/server.tsx';
 import { SettingsTab } from './tabs/settings/settings.tsx';
+import { UsageTab } from './tabs/usage/usage.tsx';
 
 import type { PanelProps } from './panel.types.ts';
 import type { ChatEdit } from 'omlx/generation/generation.types.ts';
@@ -327,6 +328,7 @@ export function Panel(props: PanelProps): JSX.Element {
               items={[
                 { id: 'models', label: t('common.models') },
                 { id: 'server', label: t('common.server') },
+                { id: 'usage', label: t('usage.title') },
                 { id: 'settings', label: t('settings.title') },
               ]}
               onChange={(id) => {
@@ -346,7 +348,7 @@ export function Panel(props: PanelProps): JSX.Element {
           </header>
 
           <div class="tab-page">
-            <Show when={tab() === 'settings' ? listError() : problem()}>
+            <Show when={tab() === 'settings' || tab() === 'usage' ? listError() : problem()}>
               {(issue) => <p class="outcome error-text" role="alert">{t(`error.${issue()}`)}</p>}
             </Show>
 
@@ -368,7 +370,11 @@ export function Panel(props: PanelProps): JSX.Element {
               <Button label={t('settings.new')} onClick={() => setTab('settings')} />
             </Show>
 
-            <Show when={tab() !== 'settings'}>
+            <Show when={tab() === 'usage' && !listError() && selected()}>
+              {(server) => <UsageTab api={api} initialId={server().id} servers={servers()} />}
+            </Show>
+
+            <Show when={tab() === 'models' || tab() === 'server'}>
               <Show when={selected()}>
                 {(server) => (
                   <div class="row">
