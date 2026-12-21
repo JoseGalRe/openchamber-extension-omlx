@@ -1,5 +1,20 @@
 # openchamber-omlx
 
+## 0.4.0
+
+### Minor Changes
+
+- Open **Usage** in the panel or full page to compare live generation speed, loaded models, memory and
+  queued requests across servers. A warning appears at 90% of the model memory limit.
+- Select a server in **Usage** to see hourly totals for **Today** or **Yesterday**, daily totals for
+  **7 days** and a breakdown by model. History comes from oMLX. Current requests are read-only.
+  Selecting a server here leaves the target in **Models** and **Server** unchanged.
+- In **Work Status**, click a server name to collapse its card. Activity and speed stay visible.
+  OpenChamber remembers each choice on devices that support local preferences. Click elsewhere on the
+  card to open that server in **Models**. The header now has a single refresh button.
+- The ZIP and npm package keep the extension icon and load README screenshots and diagrams from GitHub.
+  Upgrading from 0.3.0 keeps storage schema 3, saved connections, chat preferences and catalogs.
+
 ## 0.3.0
 
 ### Minor Changes
