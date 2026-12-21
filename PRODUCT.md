@@ -30,7 +30,9 @@ The local service manages multiple oMLX connections. The panel targets one serve
 - **Server:** show metrics for the selected server. Keep server totals available if per-model activity fails.
 - **Work Status:** summarize server and model activity without requiring the panel to be open.
 - **Connections:** keep server settings in extension-owned SQLite storage. Keep saved keys out of the frames.
-- **Chat:** use OpenCode's provider integration for OpenAI-compatible models. Preserve manually configured providers.
+- **Model settings:** open the gear in Models to manage chat visibility, local context and generation settings
+  for each model in the automatic OpenCode provider. Show server limits separately from local preferences.
+  Enable tools after a confirmed streaming test. Preserve manually configured providers.
 
 ## Product Principles
 

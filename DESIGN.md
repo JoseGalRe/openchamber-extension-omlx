@@ -63,17 +63,24 @@ refresh and `.mono` for technical identifiers.
 
 ## Layout
 
-- The panel uses a single column with 12px padding. Size content to the panel even on a wide desktop.
-- Keep tabs and refresh in the header. Display the selected server above Models and Server. In Settings,
+- The panel uses a single column. Keep 12px around the header and 16px around the tab content.
+  Keep 12px side margins in the full-screen dialog. Size content to the panel even on a wide desktop.
+- Keep SDK tabs and refresh in the header. On narrow panels, center each tab in a grid and retain the SDK
+  font size. Display the selected server above Models and Server. In Settings,
   give each saved server a radio card with separate edit and remove actions.
+- Place a settings gear next to the residency action on each chat model. Keep the dialog header and footer
+  visible as settings scroll. Use the full panel on narrow screens. Show the model ID, server and residency,
+  and distinguish native capacity and server limits from local context and output settings. Pair sliders with
+  numeric inputs and individual reset buttons. Empty values inherit defaults. Group advanced controls in
+  expandable sections and confirm diagnostic inference inline with the server and model names.
 - Keep one inventory with busy resident models first, then idle resident models, then models on disk.
   Preserve server order within each group. Keep model IDs on one line with an ellipsis and retain the full
   text for assistive technology, tooltips and confirmations. Tint resident rows and include the residency label.
   Place the generation area chart above the inventory, alongside the counters when there is space. Use
   a labeled vertical scale and a dashed reference for the server average. Keep the time axis visible during
   idle periods and label missing readings explicitly.
-- The full page centers the same content at up to 960px. Its padding changes from 20px 28px to 12px
-  at viewport widths of 600px or less.
+- The full page centers the same content at up to 960px with 20px vertical and 28px horizontal padding.
+  At viewport widths of 600px or less, use the panel spacing.
 - Work Status starts at the height in `package.json` and asks the host to resize as its compact grid changes.
   Give each server a transparent, outlined card with a background tint only on hover. Show the address
   in the server name's tooltip and the card's accessible name. Publish refresh and open-panel controls
