@@ -2,7 +2,9 @@ import { closeSync, constants, fchmodSync, fstatSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { chatModels } from 'omlx/chat/chat.ts';
 import { readConnection } from 'omlx/connection/connection.ts';
+import { isCompatible, readSettings } from 'omlx/generation/generation.ts';
 import { apiKey, normalizeOrigin, serverInfo } from 'omlx/servers/servers.ts';
 
 import type { ServerStore } from './servers.types.ts';
@@ -13,12 +15,23 @@ import type { ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
 async function initialize(db: DatabaseSync, directory: string) {
   const version = db.prepare('PRAGMA user_version').get()?.user_version;
 
-  if (version === 2) {
+  if (version === 3) {
     return;
   }
 
-  if (version === 1) {
-    db.exec('BEGIN IMMEDIATE; ALTER TABLE servers ADD COLUMN chat_models TEXT; PRAGMA user_version = 2; COMMIT');
+  if (version === 1 || version === 2) {
+    db.exec('BEGIN IMMEDIATE');
+
+    try {
+      if (version === 1) {
+        db.exec('ALTER TABLE servers ADD COLUMN chat_models TEXT');
+      }
+
+      db.exec(`ALTER TABLE servers ADD COLUMN chat_settings TEXT NOT NULL DEFAULT '[]'; PRAGMA user_version = 3; COMMIT`);
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
 
     return;
   }
@@ -46,7 +59,8 @@ async function initialize(db: DatabaseSync, directory: string) {
       name TEXT NOT NULL,
       origin TEXT NOT NULL UNIQUE,
       api_key TEXT,
-      chat_models TEXT
+      chat_models TEXT,
+      chat_settings TEXT NOT NULL DEFAULT '[]'
     ) STRICT`);
 
     if (legacy) {
@@ -54,7 +68,7 @@ async function initialize(db: DatabaseSync, directory: string) {
         .run('oMLX', legacy.origin, legacy.apiKey);
     }
 
-    db.exec('PRAGMA user_version = 2; COMMIT');
+    db.exec('PRAGMA user_version = 3; COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
     throw error;
@@ -98,6 +112,7 @@ export async function openServers(directory: string): Promise<ServerStore> {
     const insert = db.prepare('INSERT INTO servers (name, origin, api_key) VALUES (?, ?, ?) ON CONFLICT(origin) DO NOTHING');
 
     const update = db.prepare(`UPDATE OR IGNORE servers SET name = ?, origin = ?, api_key = ?, chat_models = NULL,
+      chat_settings = CASE WHEN origin = ? THEN chat_settings ELSE '[]' END,
       revision = revision + 1
       WHERE id = ? AND revision = ?`);
 
@@ -105,6 +120,11 @@ export async function openServers(directory: string): Promise<ServerStore> {
       WHERE id = ? AND revision = ? AND origin = ? AND chat_models IS NOT ?`);
 
     const remove = db.prepare('DELETE FROM servers WHERE id = ? AND revision = ?');
+
+    const catalog = db.prepare('SELECT chat_models, chat_settings FROM servers WHERE id = ? AND revision = ?');
+
+    const configure = db.prepare(`UPDATE servers SET chat_settings = ?
+      WHERE id = ? AND revision = ? AND chat_settings = ? AND chat_models = ?`);
 
     function connection(target: ServerRef): Connection | null {
       const { id, revision } = target;
@@ -148,13 +168,42 @@ export async function openServers(directory: string): Promise<ServerStore> {
       }
 
       const key = input.apiKey === undefined ? previous.apiKey : input.apiKey;
-      const result = update.run(name, origin, key, target.id, target.revision);
+      const result = update.run(name, origin, key, origin, target.id, target.revision);
 
       return result.changes ? target.id : 'duplicate';
     }
 
     return {
       close: () => db.close(),
+      configure(target, edit, verified) {
+        const row = catalog.get(target.id, target.revision);
+
+        if (typeof row?.chat_models !== 'string' || typeof row.chat_settings !== 'string') {
+          return null;
+        }
+
+        const model = chatModels.parse(JSON.parse(row.chat_models)).find((item) => item.id === edit.id);
+        const settings = readSettings(row.chat_settings);
+        const current = settings.get(edit.id);
+
+        if (!model || !isCompatible(model, edit.parameters) || edit.revision !== (current?.revision ?? 0)) {
+          return null;
+        }
+
+        const next = { ...edit, revision: edit.revision + 1, tools: verified ?? current?.tools ?? false };
+
+        settings.set(edit.id, next);
+
+        const text = JSON.stringify(settings.values().toArray());
+
+        if (settings.size > 5000 || Buffer.byteLength(text) > 1_000_000) {
+          throw new Error('Chat settings exceed storage limits.');
+        }
+
+        const result = configure.run(text, target.id, target.revision, row.chat_settings, row.chat_models);
+
+        return result.changes ? next : null;
+      },
       connection,
       list: () => {
         return list.all().map((row) => serverInfo.parse({ ...row, hasKey: row.hasKey === 1 }));
@@ -164,14 +213,26 @@ export async function openServers(directory: string): Promise<ServerStore> {
         const isRevoked = issues.some((issue) => issue && ['forbidden', 'missing-key', 'unauthorized'].includes(issue));
 
         if (!isRevoked && issues.some(Boolean)) {
-          return;
+          return view;
         }
 
         const eligible = view.models.filter((model) => model.chat)
-          .map(({ context, id, reasoningLevels }) => ({ context, id, reasoningLevels }));
-        const catalog = !isRevoked && eligible.length > 0 ? JSON.stringify(eligible) : null;
+          .map(({ context, id, images, reasoningLevels }) => ({ context, id, images, reasoningLevels }));
 
-        publish.run(catalog, target.id, target.revision, view.origin, catalog);
+        const text = !isRevoked && eligible.length > 0 ? JSON.stringify(eligible) : null;
+
+        publish.run(text, target.id, target.revision, view.origin, text);
+
+        if (!text) {
+          return view;
+        }
+
+        const settings = readSettings(catalog.get(target.id, target.revision)?.chat_settings);
+
+        return {
+          ...view,
+          models: view.models.map((model) => model.chat ? { ...model, settings: settings.get(model.id) } : model),
+        };
       },
       remove: ({ id, revision }: ServerRef) => {
         return Boolean(remove.run(id, revision).changes);

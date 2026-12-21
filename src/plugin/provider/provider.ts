@@ -5,12 +5,20 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { createChatCompletion } from 'omlx/api/default/chat/chat.ts';
 import { CHAT_ADAPTER, chatModels, chatVariants, pluginProviderId } from 'omlx/chat/chat.ts';
+import { contextLimit, defaultOutput, isCompatible, readSettings } from 'omlx/generation/generation.ts';
 import { apiKey, normalizeOrigin, serverInfo } from 'omlx/servers/servers.ts';
 
 import type { Context, Definition, Plugin } from './provider.types.ts';
 import type { ChatModel } from 'omlx/chat/chat.types.ts';
+import type { ChatSettings } from 'omlx/generation/generation.types.ts';
 
-function definition(id: string, name: string, origin: string, models: ChatModel[]): Definition {
+function definition(
+  id: string,
+  name: string,
+  origin: string,
+  models: ChatModel[],
+  settings: Map<string, ChatSettings>,
+): Definition {
   return {
     info: {
       activation: 'enabled',
@@ -19,21 +27,33 @@ function definition(id: string, name: string, origin: string, models: ChatModel[
       package: CHAT_ADAPTER,
       settings: { baseURL: `${origin}/v1` },
     },
-    models: models.map((model) => {
-      const context = model.context ?? 8192;
+    models: models.filter((model) => settings.get(model.id)?.visible !== false).map((model) => {
+      const entry = settings.get(model.id);
+      const variants = chatVariants(model.reasoningLevels);
+
+      // The context budget belongs to OpenCode and is never a chat completion field.
+      const { context: requested, ...overrides } = entry?.parameters ?? {};
+
+      const context = contextLimit(model, requested);
+      const values = isCompatible(model, { ...overrides, context }) ? overrides : {};
+
+      const { reasoning_effort: effort, ...parameters } = values;
+
+      const preset = variants.find((variant) => variant.id === effort)?.body;
 
       return {
+        body: { ...parameters, ...preset },
         capabilities: {
-          input: ['text'],
+          input: model.images ? ['text', 'image'] : ['text'],
           output: ['text'],
-          tools: false,
+          tools: entry?.tools ?? false,
         },
         cost: [],
         enabled: true,
         id: model.id,
         limit: {
           context,
-          output: Math.min(4096, Math.ceil(context / 4)),
+          output: parameters.max_tokens ?? defaultOutput(context),
         },
         modelID: model.id,
         name: model.id,
@@ -42,7 +62,13 @@ function definition(id: string, name: string, origin: string, models: ChatModel[
         time: {
           released: 0,
         },
-        variants: chatVariants(model.reasoningLevels),
+        // OpenCode merges overlays recursively. Auto and Off must clear a saved named effort.
+        variants: preset
+          ? variants.map((variant) => ({
+              ...variant,
+              body: { chat_template_kwargs: null, reasoning_effort: null, ...variant.body },
+            }))
+          : variants,
       };
     }),
   };
@@ -77,25 +103,25 @@ function read<T>(path: string, query: (db: DatabaseSync) => T) {
 
 function catalog(path: string) {
   return read(path, (db) => {
-    if (db.prepare('PRAGMA user_version').get()?.user_version !== 2) {
+    if (db.prepare('PRAGMA user_version').get()?.user_version !== 3) {
       return [];
     }
 
-    const rows = db.prepare(`SELECT id, revision, name, origin, chat_models FROM servers
+    const rows = db.prepare(`SELECT id, revision, name, origin, chat_models, chat_settings FROM servers
       WHERE api_key IS NOT NULL AND chat_models IS NOT NULL ORDER BY id`).all();
 
-    return rows.map(({ chat_models: text, ...info }) => {
+    return rows.map(({ chat_models: text, chat_settings: settings, ...info }) => {
       const server = serverInfo.parse({ ...info, hasKey: true });
 
-      if (typeof text !== 'string' || normalizeOrigin(server.origin) !== server.origin) {
+      if (typeof text !== 'string' || typeof settings !== 'string' || normalizeOrigin(server.origin) !== server.origin) {
         throw new Error('Invalid oMLX catalog.');
       }
 
       const models = chatModels.parse(JSON.parse(text));
-      const provider = definition(pluginProviderId(server.id), server.name, server.origin, models);
+      const provider = definition(pluginProviderId(server.id), server.name, server.origin, models, readSettings(settings));
 
-      return { provider, server, text };
-    });
+      return { provider, server, settings, text };
+    }).filter(({ provider }) => provider.models.length > 0);
   });
 }
 
@@ -158,15 +184,15 @@ async function setup(ctx: Context): Promise<() => void> {
       }
     }
 
-    const { provider, server, text } = source;
+    const { provider, server, settings, text } = source;
 
     if (provider.models.every((model) => model.id !== event.model.id) || !databaseVersion(path)) {
       throw new Error('Unexpected oMLX target. Refresh the extension.');
     }
 
     const row = read(path, (db) => db.prepare(`SELECT api_key FROM servers
-      WHERE id = ? AND revision = ? AND origin = ? AND chat_models = ?`)
-      .get(server.id, server.revision, server.origin, text));
+      WHERE id = ? AND revision = ? AND origin = ? AND chat_models = ? AND chat_settings = ?`)
+      .get(server.id, server.revision, server.origin, text, settings));
 
     const key = apiKey.safeParse(row?.api_key);
 

@@ -43,15 +43,15 @@ type Capabilities = {
   /**
    * Accepted prompt formats.
    */
-  input: ['text'];
+  input: ['text', 'image'] | ['text'];
   /**
    * Generated response formats.
    */
   output: ['text'];
   /**
-   * Keep tool calls disabled until server support is verified.
+   * True after a successful streaming tool probe.
    */
-  tools: false;
+  tools: boolean;
 };
 
 /**
@@ -96,6 +96,10 @@ type Selection = {
  * Model entry offered in OpenCode's picker.
  */
 type ProviderModel = Selection & {
+  /**
+   * Explicit allowlisted generation defaults, before per-request variants.
+   */
+  body: Record<string, unknown>;
   /**
    * Input, output and tool support advertised to OpenCode.
    */
@@ -143,7 +147,7 @@ export type Definition = {
    */
   info: ProviderInfo;
   /**
-   * Visible text-only models and their reasoning variants.
+   * Visible models and their reasoning variants.
    */
   models: ProviderModel[];
 };

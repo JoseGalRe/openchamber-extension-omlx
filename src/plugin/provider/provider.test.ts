@@ -312,6 +312,97 @@ it('routes two server IDs independently, respects integration changes and propag
   }
 });
 
+it('fits saved context to a smaller server window without overwriting the local preference', async () => {
+  const test = await setup();
+  const store = await openServers(test.directory);
+  const target = { id: 1, revision: 1 };
+  const parameters = { context: 16_384, max_tokens: 4096, temperature: 0 };
+
+  try {
+    store.save({ ...test.connection, allowHttp: true, name: 'Studio' });
+    store.publish(target, test.view);
+    store.configure(target, { id: 'alpha', parameters, revision: 0, visible: true });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await test.start();
+
+    const model = () => test.providers.get('openchamber-omlx')?.models[0];
+    const models = test.view.models.map((item) => ({ ...item, context: 8192 }));
+
+    store.publish(target, { ...test.view, models });
+    test.configure([]);
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(model()?.limit).toEqual({ context: 8192, output: 4096 });
+    expect(model()?.body).toEqual({ max_tokens: 4096, temperature: 0 });
+
+    store.publish(target, { ...test.view, models: models.map((item) => ({ ...item, context: 2048 })) });
+    test.configure([]);
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(model()?.limit).toEqual({ context: 2048, output: 512 });
+    expect(model()?.body).not.toHaveProperty('max_tokens');
+
+    store.publish(target, test.view);
+    test.configure([]);
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(model()?.limit).toEqual({ context: 16_384, output: 4096 });
+    expect(model()?.body).toEqual({ max_tokens: 4096, temperature: 0 });
+  } finally {
+    store.close();
+  }
+});
+
+it('applies only the selected model defaults, preserves variant precedence and withdraws hidden providers', async () => {
+  const test = await setup();
+  const store = await openServers(test.directory);
+  const target = { id: 1, revision: 1 };
+  const input = { id: 'alpha', parameters: {}, revision: 0, visible: false };
+
+  const parameters = { max_tokens: 640, reasoning_effort: 'high', temperature: 0, top_p: 0.8 };
+
+  try {
+    store.save({ ...test.connection, allowHttp: true, name: 'Mac' });
+    store.publish(target, test.view);
+    store.configure(target, input);
+    store.configure(target, { ...input, id: 'beta', parameters: { ...parameters, context: 8192 }, visible: true }, true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await test.start();
+
+    const models = test.providers.get('openchamber-omlx')?.models;
+
+    expect(models).toHaveLength(1);
+
+    expect(models?.[0]).toMatchObject({
+      body: { ...parameters, chat_template_kwargs: { enable_thinking: true } },
+      capabilities: { input: ['text', 'image'], tools: true },
+      id: 'beta',
+      limit: { context: 8192, output: 640 },
+    });
+
+    expect(models?.[0]?.body).not.toHaveProperty('context');
+
+    expect(models?.[0]?.variants.slice(0, 2)).toEqual([
+      { body: { chat_template_kwargs: { enable_thinking: false }, reasoning_effort: null }, id: 'off' },
+      { body: { chat_template_kwargs: null, reasoning_effort: null }, id: 'auto' },
+    ]);
+
+    store.configure(target, { ...input, id: 'beta', revision: 1 });
+    await expect(test.chat()).rejects.toThrow('connection changed');
+    test.configure([]);
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(test.providers.size).toBe(0);
+    expect(test.upstream.state.chats).toEqual([]);
+  } finally {
+    store.close();
+  }
+});
+
 it('reloads after first publication, skips occupied IDs and removes revoked entries', async () => {
   const test = await setup();
 
