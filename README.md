@@ -81,7 +81,8 @@ memory usage and diagnostics.
 ### Models and server resources
 
 **Models** lists busy models in memory first, followed by idle models in memory and then models on disk.
-Within each group the server's order is preserved. Long names take one line; hover over a name to see
+Within each group the server's order is preserved. Use **Previous** and **Next** above the list to browse
+five models at a time. The memory count covers the whole inventory. Long names take one line; hover over a name to see
 the full identifier. Confirmations always show the complete identifier.
 Select **Load** or **Unload**, verify the server and model, and
 confirm inline. Loading can evict another model; unloading releases memory and leaves files on disk. The service

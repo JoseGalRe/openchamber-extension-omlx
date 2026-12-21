@@ -550,6 +550,8 @@ it('shows server totals, phases, unavailable counters and memory pressure withou
     { ...first, id: 'generation', loaded: true },
   ];
 
+  view.snapshot.total = view.snapshot.models.length;
+
   const sample = {
     active: 0,
     elapsed: null,
@@ -578,10 +580,7 @@ it('shows server totals, phases, unavailable counters and memory pressure withou
     'Procesando entrada',
     'Generando',
     'En disco',
-    'tokens de contexto',
-    'Solo lectura',
     'Fijado',
-    'Cargando…',
     'Aciertos de caché',
     '76 %',
     'No se pudo consultar la actividad',
@@ -591,6 +590,12 @@ it('shows server totals, phases, unavailable counters and memory pressure withou
     expect(view.root.textContent).toContain(label);
   }
 
+  getByRole(view.root, 'button', 'Siguiente').click();
+  await vi.advanceTimersByTimeAsync(20);
+  expect(view.root.textContent).toContain('tokens de contexto');
+  expect(view.root.textContent).toContain('Solo lectura');
+  expect(view.root.textContent).toContain('Cargando…');
+  getByRole(view.root, 'button', 'Anterior').click();
   view.activity.cache = null;
   view.activity.average = null;
   view.activity.memory = view.snapshot.limit;
@@ -1171,6 +1176,142 @@ it.each([true, false])('does not resume reads after closing during a write (sett
   expect(bridge).toHaveBeenCalledOnce();
 });
 
+function modelActions(root: ParentNode) {
+  return queryAllByRole(root, 'button')
+    .map((button) => button.getAttribute('aria-label'))
+    .filter((label) => label?.startsWith('Cargar ') || label?.startsWith('Liberar '));
+}
+
+it('pages the ordered inventory locally in groups of five and clears off-page confirmations', async () => {
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+
+  view.snapshot.models = Array.from({ length: 11 }, (_, index) => ({
+    ...first,
+    id: `model-${index}`,
+    loaded: index === 10,
+  }));
+
+  view.snapshot.loaded = 1;
+  view.snapshot.total = 11;
+
+  await flush();
+
+  const requests = vi.spyOn(view.host, 'serviceRequest');
+  const button = (name: string) => getByRole(view.root, 'button', name);
+
+  expect(view.root.textContent).toContain('1 de 11 en memoria');
+  expect(getByRole(view.root, 'status').textContent).toBe('Página 1 de 3');
+  expect(button('Anterior')).toHaveProperty('disabled', true);
+
+  expect(modelActions(view.root)).toEqual([
+    'Liberar model-10',
+    'Cargar model-0',
+    'Cargar model-1',
+    'Cargar model-2',
+    'Cargar model-3',
+  ]);
+
+  button('Cargar model-3').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'alert').textContent).toContain('model-3');
+  button('Siguiente').click();
+
+  await flush();
+
+  expect(modelActions(view.root)).toEqual([
+    'Cargar model-4',
+    'Cargar model-5',
+    'Cargar model-6',
+    'Cargar model-7',
+    'Cargar model-8',
+  ]);
+
+  button('Siguiente').click();
+
+  await flush();
+
+  expect(modelActions(view.root)).toEqual(['Cargar model-9']);
+  view.state.locale('en');
+
+  await flush();
+
+  expect(getByRole(view.root, 'status').textContent).toBe('Page 3 of 3');
+  expect(button('Load model-9')).toBeDefined();
+  expect(button('Next')).toHaveProperty('disabled', true);
+  button('Previous').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'status').textContent).toBe('Page 2 of 3');
+  button('Previous').click();
+
+  await flush();
+
+  expect(queryAllByRole(view.root, 'alert')).toHaveLength(0);
+  expect(button('Load model-3')).toHaveProperty('disabled', false);
+  expect(requests).not.toHaveBeenCalled();
+});
+
+it('keeps the current page through activity updates and clamps it when the inventory shrinks', async () => {
+  vi.useFakeTimers();
+
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+  view.snapshot.models = Array.from({ length: 11 }, (_, index) => ({ ...first, id: `model-${index}` }));
+  view.snapshot.total = 11;
+
+  const button = (name: string) => getByRole(view.root, 'button', name);
+
+  await vi.advanceTimersByTimeAsync(20);
+
+  button('Siguiente').click();
+
+  await vi.advanceTimersByTimeAsync(20);
+
+  button('Siguiente').click();
+
+  await vi.advanceTimersByTimeAsync(20);
+
+  expect(button('Cargar model-10')).toBeDefined();
+
+  view.activity.loaded = ['model-10'];
+
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(button('Cargar model-9')).toBeDefined();
+  expect(getByRole(view.root, 'status').textContent).toBe('Página 3 de 3');
+
+  view.snapshot.models.length = 10;
+  view.snapshot.total = 10;
+  view.activity.loaded = [];
+
+  button('Actualizar').click();
+
+  await vi.advanceTimersByTimeAsync(20);
+
+  expect(getByRole(view.root, 'status').textContent).toBe('Página 2 de 2');
+  expect(button('Cargar model-9')).toBeDefined();
+
+  view.snapshot.models.length = 5;
+  view.snapshot.total = 5;
+
+  button('Actualizar').click();
+
+  await vi.advanceTimersByTimeAsync(20);
+
+  expect(queryAllByRole(view.root, 'button', 'Siguiente')).toHaveLength(0);
+  expect(queryAllByRole(view.root, 'button', 'Anterior')).toHaveLength(0);
+  expect(button('Cargar model-0')).toBeDefined();
+  expect(button('Cargar model-4')).toBeDefined();
+});
+
 it('moves busy and resident models first without losing full names or server order within groups', async () => {
   vi.useFakeTimers();
 
@@ -1200,19 +1341,19 @@ it('moves busy and resident models first without losing full names or server ord
   }];
 
   view.activity.active = 1;
+
   await vi.advanceTimersByTimeAsync(20);
 
-  const actions = () => queryAllByRole(view.root, 'button')
-    .map((button) => button.getAttribute('aria-label'))
-    .filter((label) => label?.startsWith('Cargar ') || label?.startsWith('Liberar '));
-
-  expect(actions()).toEqual(['Liberar busy', `Liberar ${long}`, 'Cargar disk', 'Cargar alpha']);
+  expect(modelActions(view.root)).toEqual(['Liberar busy', `Liberar ${long}`, 'Cargar disk', 'Cargar alpha']);
   expect(view.root.textContent).toContain(long);
+
   view.activity.models = [];
   view.activity.active = 0;
   view.activity.loaded = ['alpha', long];
+
   await vi.advanceTimersByTimeAsync(1000);
-  expect(actions()).toEqual([`Liberar ${long}`, 'Liberar alpha', 'Cargar disk', 'Cargar busy']);
+
+  expect(modelActions(view.root)).toEqual([`Liberar ${long}`, 'Liberar alpha', 'Cargar disk', 'Cargar busy']);
 });
 
 it('shows generation, request details and the queue on the resident model', async () => {

@@ -74,7 +74,8 @@ refresh and `.mono` for technical identifiers.
   and distinguish native capacity and server limits from local context and output settings. Pair sliders with
   numeric inputs and individual reset buttons. Empty values inherit defaults. Group advanced controls in
   expandable sections and confirm diagnostic inference inline with the server and model names.
-- Keep one inventory with busy resident models first, then idle resident models, then models on disk.
+- Sort the inventory with busy resident models first, then idle resident models, then models on disk.
+  Show five models per page. Put navigation above the rows only when there is more than one page.
   Preserve server order within each group. Keep model IDs on one line with an ellipsis and retain the full
   text for assistive technology, tooltips and confirmations. Tint resident rows and include the residency label.
   Place the generation area chart above the inventory, alongside the counters when there is space. Use

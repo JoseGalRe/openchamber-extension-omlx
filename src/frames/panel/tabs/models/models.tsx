@@ -16,6 +16,8 @@ import type { ChatEdit } from 'omlx/generation/generation.types.ts';
 import type { Model } from 'omlx/models/models.types.ts';
 import type { JSX } from '@solidjs/web';
 
+const PAGE_SIZE = 5;
+
 /**
  * Shows server throughput, a unified inventory and inline model confirmations.
  *
@@ -102,12 +104,20 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
   });
 
   const count = () => t('models.in-memory', { loaded: resident()?.size ?? props.view.loaded, total: props.view.total });
+  const pages = createMemo(() => Math.max(1, Math.ceil(props.view.models.length / PAGE_SIZE)));
+  const [page, setPage] = createSignal<number>((previous = 1) => Math.min(previous, pages()));
+
+  const visible = createMemo(() => {
+    const start = (page() - 1) * PAGE_SIZE;
+
+    return inventory().slice(start, start + PAGE_SIZE);
+  });
 
   // An external load must never turn a pending load confirmation into an unload.
   const confirmation = createMemo(() => {
     const selected = choice();
 
-    if (!selected || props.disabled || !props.view.models.includes(selected.item)) {
+    if (!selected || props.disabled || !visible().includes(selected.item)) {
       return null;
     }
 
@@ -258,8 +268,30 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
       <DetailNotice error={props.sample?.detailError ?? null} />
 
       <Section action={<span class="num muted">{count()}</span>} id="models.inventory" summary={count()} title={t('common.models')}>
+        <Show when={pages() > 1}>
+          <nav aria-label={t('common.models')} class="row">
+            <Button
+              disabled={page() === 1}
+              label={t('models.previous')}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              size="sm"
+              variant="outline"
+            />
+
+            <span class="compact muted num" role="status">{t('models.page', { page: page(), pages: pages() })}</span>
+
+            <Button
+              disabled={page() === pages()}
+              label={t('models.next')}
+              onClick={() => setPage((current) => Math.min(pages(), current + 1))}
+              size="sm"
+              variant="outline"
+            />
+          </nav>
+        </Show>
+
         <div class="inventory">
-          <For each={inventory()} fallback={<span class="model-row muted compact">{t('models.empty')}</span>} keyed={(item) => item.id}>
+          <For each={visible()} fallback={<span class="model-row muted compact">{t('models.empty')}</span>} keyed={(item) => item.id}>
             {(item) => <ModelRow item={item()} />}
           </For>
         </div>
