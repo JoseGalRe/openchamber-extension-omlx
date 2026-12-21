@@ -14,7 +14,11 @@ const files = new Map([
   ['CHANGELOG.md', 'changelog'],
   ['dist/panel/index.html', 'panel'],
   ['dist/service/index.js', 'service'],
+  ['docs/assets/architecture-dark.svg', 'dark'],
+  ['docs/assets/architecture-light.svg', 'light'],
+  ['docs/assets/models.png', 'models'],
   ['package.json', '{"version":"1.2.3"}'],
+  ['README.md', 'readme'],
 ]);
 
 const channel = new Map<string, string>();
@@ -103,7 +107,11 @@ describe('stable channel', () => {
             additions: [
               { contents: Buffer.from('changelog').toString('base64'), path: 'CHANGELOG.md' },
               { contents: Buffer.from('service').toString('base64'), path: 'dist/service/index.js' },
+              { contents: Buffer.from('dark').toString('base64'), path: 'docs/assets/architecture-dark.svg' },
+              { contents: Buffer.from('light').toString('base64'), path: 'docs/assets/architecture-light.svg' },
+              { contents: Buffer.from('models').toString('base64'), path: 'docs/assets/models.png' },
               { path: 'package.json' },
+              { contents: Buffer.from('readme').toString('base64'), path: 'README.md' },
             ],
             deletions: [{ path: 'obsolete' }],
           },

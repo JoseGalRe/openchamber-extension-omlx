@@ -1,4 +1,4 @@
-# oMLX for OpenChamber
+# openchamber-extension-omlx
 
 [![release](https://img.shields.io/github/v/release/JoseGalRe/openchamber-extension-omlx?label=release)](https://github.com/JoseGalRe/openchamber-extension-omlx/releases/latest)
 [![npm](https://img.shields.io/npm/v/@josegalre/openchamber-extension-omlx?label=npm)](https://www.npmjs.com/package/@josegalre/openchamber-extension-omlx)
@@ -13,16 +13,177 @@
 [![Reliability](https://sonarcloud.io/api/project_badges/measure?project=JoseGalRe_openchamber-extension-omlx&metric=reliability_rating)](https://sonarcloud.io/component_measures?id=JoseGalRe_openchamber-extension-omlx&metric=reliability_rating)
 [![Security](https://sonarcloud.io/api/project_badges/measure?project=JoseGalRe_openchamber-extension-omlx&metric=security_rating)](https://sonarcloud.io/component_measures?id=JoseGalRe_openchamber-extension-omlx&metric=security_rating)
 
-Development scaffold for the oMLX extension. The panel and Work Status section show the extension version.
-The local service exposes an authenticated `GET /health` endpoint on loopback.
+Chat with models on your own oMLX servers, manage which models stay in memory from the oMLX panel,
+and follow generation in Work Status. The local service saves a model catalog. The bundled OpenCode V2
+plugin reads that catalog and sends chat requests directly to the selected oMLX server.
 
-This build has no model management, server storage or chat provider. It uses the same extension ID as the
-MVP. Use an isolated OpenChamber profile for installation tests.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
+    <img src="docs/assets/architecture-dark.svg" width="100%" alt="The OpenChamber service manages models and saves a local catalog. The OpenCode plugin reads it and chats directly with the selected oMLX server." />
+  </picture>
+</p>
+
+## Install
+
+1. Start oMLX on a machine that both the OpenChamber server and OpenCode can reach.
+2. In OpenChamber 2.10.2 or later, open **Settings → Extensions** and add this Git URL for update notifications:
+
+   ```text
+   https://github.com/JoseGalRe/openchamber-extension-omlx.git#stable
+   ```
+
+   `stable` contains the unpacked release ZIP. Choose **Check for updates** and **Update** to install a newer
+   version. The `main` branch contains the source and needs a build.
+
+3. Allow the local service and **Add a plugin to OpenCode**.
+4. Open the **oMLX** panel and save your first server in **Settings**.
+
+For a manual install, use the [release ZIP](https://github.com/JoseGalRe/openchamber-extension-omlx/releases/latest),
+its URL, a local build (`pnpm run zip`) or the unpacked npm package `@josegalre/openchamber-extension-omlx`.
+ZIP and folder installs need manual updates. Replace the existing extension to preserve its data.
+See the [changelog](CHANGELOG.md) for release notes.
+
+## The panel
+
+The side panel and the full page share the same controls. These screenshots use simulated servers,
+models and activity. Select an image to see it at full size.
+
+**Models** shows what is generating and what is on disk. **Server** shows the selected connection,
+memory usage and diagnostics.
+
+<p align="center">
+  <a href="docs/assets/models.png"><img src="docs/assets/models.png" width="49%" alt="Models: Studio generating at 48.6 tokens per second, with two models in memory and one on disk." /></a>
+  <a href="docs/assets/server.png"><img src="docs/assets/server.png" width="49%" alt="Server: Studio connected over HTTPS, using 26 of 48 GiB for models." /></a>
+</p>
+
+**Settings** selects one server for the panel. **Work Status** keeps showing every saved server.
+
+<p align="center">
+  <a href="docs/assets/settings.png"><img src="docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." /></a>
+  <a href="docs/assets/work-status.png"><img src="docs/assets/work-status.png" width="49%" alt="Work Status: Studio generating and Lab idle, with separate charts and memory readings." /></a>
+</p>
+
+### Connect a server
+
+1. **Settings** opens on first use. Enter a name and an origin such as `https://studio.example.test:8765`, without
+   `/v1`. Use a dedicated API key or leave it empty for public health and counts only. Use HTTPS to access
+   OpenChamber itself. For a trusted HTTP-only oMLX endpoint, explicitly allow HTTP: the key travels in cleartext
+   on that connection. The service refuses redirects.
+2. **Save** opens Models for that server. Use **Settings → Add server** for additional origins. Select a
+   server card in **Settings** to switch. Selection is local to each open panel; reopening selects the first
+   saved server. Each origin can appear once. Refresh to see changes made in another panel.
+3. In **Settings**, edit the name, address or key, or remove a server after confirmation. A blank key preserves
+   a saved one at the same address. To change the address, enter a replacement key or explicitly remove the old
+   one. Removing a connection withdraws its automatic provider. oMLX and manually registered providers remain unchanged.
+
+### Models and server resources
+
+**Models** lists busy models in memory first, followed by idle models in memory and then models on disk.
+Within each group the server's order is preserved. Long names take one line; hover over a name to see
+the full identifier. Confirmations always show the complete identifier.
+Select **Load** or **Unload**, verify the server and model, and
+confirm inline. Loading can evict another model; unloading releases memory and leaves files on disk. The service
+checks for active work before submitting a change. This check cannot prevent a concurrent request from a different
+client. Pinned models cannot be unloaded here. Hidden models, helpers and IDs outside the supported simple
+character set are read-only.
+
+Expand **View activity** on a busy model to see requests, input and generated tokens, and elapsed time.
+Simultaneous generations on one model contribute to a combined rate and token counts; elapsed time appears
+for a single generation only. The chart above the inventory shows combined server output over the last
+60 seconds. The dashed reference marks the server's average generation rate when available. The peak
+covers the displayed minute. The chart stays visible at rest and distinguishes zero output from unavailable measurements.
+The summary includes the queue, average generation and prefill rates, and cache efficiency.
+
+**Server** shows connectivity, memory, and diagnostics. The service interprets oMLX 0.8.7 memory counters as bytes.
+The service allows one change per server at a time. It keeps each latest job in memory, waits up to four minutes for an
+upstream command and verifies residency afterwards. Closing the panel leaves an accepted operation running.
+After an interrupted operation, check the oMLX dashboard and refresh before submitting another command.
+
+## Work Status
+
+Open **Work Status → oMLX** alongside the chat to monitor all saved servers at once. Each server shows
+its own output rate, one-minute trace and peak, first generating model, memory and request counts,
+including activity from other clients.
+Hover over a server name to see its address. Use **↻** beside the oMLX title to refresh all connections
+after editing them, or **↗** to open the panel.
+Hosts without title controls show the actions inside the frame. A missing key or a failed read affects only that server.
+Work Status runs up to four activity reads concurrently. The mobile panel supports monitoring in Models;
+Work Status depends on host support.
+
+Visible monitors read `/api/status` every second while busy and every five seconds when idle. They also
+try `GET /admin/api/activity` with the saved key for per-model detail. If access is denied, the service
+waits a minute before retrying that endpoint. Server averages and memory remain available with a key that
+can read `/api/status`. No admin login or additional credentials are required for those metrics.
+
+## Use oMLX in chat
+
+1. Save a server with a key that permits model discovery and chat. On upgrade, select each previously saved
+   server once to populate its catalog. Refresh after adding or deleting models in oMLX.
+2. With the bundled OpenCode V2 plugin enabled, allow a few seconds for registration. Select
+   a model under **oMLX - Server name** (for example, **oMLX - Studio**). The IDs remain
+   `openchamber-omlx/<model-id>` for server 1, `openchamber-omlx-2/<model-id>` for server 2, and so on.
+   Reserve these IDs for the plugin: OpenCode can merge configuration with the same ID at startup.
+   Earlier manual exports (`omlx`, `omlx-2`, …) remain separate. The plugin keeps the default model unchanged
+   and works with the panel closed.
+3. The plugin runs inside OpenCode and needs read access to the same private SQLite file as the service.
+   It uses `~/.config/openchamber/guest-data/omlx/omlx.sqlite`; for a custom data root, set `OPENCHAMBER_DATA_DIR`
+   to the same absolute path in both processes. OpenCode needs direct network access to oMLX. If OpenChamber
+   does not manage your OpenCode configuration, use **Add to global config** for the plugin on that machine.
+
+The plugin reads the local catalog every time the database changes (checked every three seconds). Only visible
+`llm` and `vlm` IDs common to both model endpoints are eligible, independent of residency. Native
+chat is text-only with tools disabled. The plugin uses `max_model_len` when available, otherwise 8192 tokens,
+and budgets a quarter of that context for output up to 4096 tokens. It reads the saved key for each matching
+chat request, sends it only to the saved `/v1/chat/completions` endpoint and refuses redirects.
+
+**Reasoning effort:** refresh each server after upgrading. The chat selector follows each model's
+`reasoning_levels` from `/v1/models/status`. For example, a model may expose `off`, `auto`, `low`, `high` and
+`xhigh` (Extra high). `auto` leaves oMLX's defaults in effect. The plugin offers no variants when the
+server reports no controls. Maintain any existing manual providers separately.
+
+**Provider logo:** the extension manifest maps the first 128 server IDs for both automatic and manual providers to the
+theme-aware oMLX icon. OpenChamber allows 256 exact logo IDs. Higher IDs still work with the host fallback.
+A custom icon or uploaded logo in OpenChamber takes precedence.
+
+## Storage, privacy and upgrades
+
+The Node service uses `node:sqlite` in `OPENCHAMBER_SERVICE_DATA_DIR/omlx.sqlite` (normally
+`~/.config/openchamber/guest-data/omlx/omlx.sqlite`). All panels on that OpenChamber installation share the
+server list. Keys are stored **unencrypted** in the private database (POSIX mode `0600`). Protect the service
+directory and backups. The panel receives only the presence of a saved key. Uninstalling deletes the service
+data; revoke unused credentials separately.
+
+On first database initialization a valid, owner-only `connection.json` is imported once. The original file
+remains for rollback; subsequent edits to it have no effect. If initialization fails, check permissions, fix
+or move the invalid file and refresh. After verifying the import, secure or remove the old copy separately.
+Downgrading to the file-based version uses only that file and cannot read subsequent SQLite changes.
+
+The service migrates the original SQLite schema from version 1 to 2, adding the chat inventory to each
+server. Back up the private database with the service stopped before upgrading if you plan to roll back:
+the previous SQLite build requires a version 1 backup.
 
 ## Development
 
 Use the Node.js and pnpm versions in `package.json`. Install with `pnpm install --frozen-lockfile`.
 
-- `pnpm build` bundles the service and both Solid frames.
+- `pnpm build` bundles the service, the provider plugin and both Solid frames.
 - `pnpm run zip` builds an installable archive in `dist/`.
 - `pnpm ready` runs static analysis, spelling, packaging and tests with coverage.
+
+### oMLX API
+
+`src/omlx/api/` groups the operations in use by their OpenAPI tag. Untagged routes live under `default/`;
+`admin/activity/` contains the optional per-model activity read. `createApi(connection, signal)` binds the
+service calls to one stored origin. `src/omlx/client/` combines the results and checks model residency before
+and after a change. The OpenCode plugin imports `default/chat/` directly to preserve streaming and cancellation.
+
+When adding an operation, check `/openapi.json` on the target version for the method, path, parameters and
+request schema. Put the Zod schema and its types together in the corresponding group and test the operation
+against `tests/fixtures/fake-omlx/`. For these operations oMLX 0.8.7 publishes empty success schemas (`{}`).
+Validate the response fields the extension consumes and verify their units and permissions independently.
+
+## License
+
+[MIT](LICENSE).

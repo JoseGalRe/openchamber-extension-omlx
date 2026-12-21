@@ -160,6 +160,21 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(Object.keys(files).filter((file) => /\.ts$|^src\/|node_modules|\.zip$/.test(file))).toEqual([]);
   });
 
+  it('ships both architecture diagrams and the screenshots referenced by the README', () => {
+    const images = new Set(text('README.md').match(/docs\/assets\/[\w./-]+\.(?:svg|png)/g));
+    const bundled = new Set(Object.keys(files).filter((path) => path.startsWith('docs/assets/')));
+
+    expect(images).toContain('docs/assets/architecture-dark.svg');
+    expect(images).toContain('docs/assets/architecture-light.svg');
+    expect(images).toContain('docs/assets/work-status.png');
+    expect(bundled).toEqual(images);
+    expect(JSON.parse(text('package.json'))).toMatchObject({ files: expect.arrayContaining(['docs/assets']) });
+
+    for (const image of images) {
+      expect(files[image]).toEqual(new Uint8Array(readFileSync(image)));
+    }
+  });
+
   it('ships the complete changelog at the root and includes it in the npm file list', () => {
     const changelog = 'CHANGELOG.md';
 
