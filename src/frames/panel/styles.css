@@ -1,12 +1,16 @@
-html {
+html:root {
   overflow-y: auto;
+  scrollbar-gutter: auto;
 }
 
 body {
+  --panel-inset: 12px;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  padding: 12px;
+  padding: 12px var(--panel-inset);
+  /* Count the scrollbar (100vw - 100%) as part of the outer inset. */
+  padding-inline-end: max(0px, var(--panel-inset) - (100vw - 100%));
 }
 
 #root {
@@ -23,7 +27,8 @@ html[data-oc-surface="page"] #root {
 
 @media (min-width: 601px) {
   html[data-oc-surface="page"] body {
-    padding: 20px 28px;
+    --panel-inset: 28px;
+    padding-block: 20px;
   }
 
   html[data-oc-surface="page"] .tab-page {

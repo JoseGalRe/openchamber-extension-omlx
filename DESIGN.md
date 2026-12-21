@@ -65,6 +65,7 @@ refresh and `.mono` for technical identifiers.
 
 - The panel uses a single column. Keep 12px around the header and 16px around the tab content.
   Keep 12px side margins in the full-screen dialog. Size content to the panel even on a wide desktop.
+  Include the vertical scrollbar in the outer margin so both edges stay aligned across long and short tabs.
 - Keep SDK tabs and refresh in the header. On narrow panels, center each tab in a grid and retain the SDK
   font size. Display the selected server above Models and Server. In Settings,
   give each saved server a radio card with separate edit and remove actions.
