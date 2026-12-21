@@ -125,6 +125,31 @@ export async function fakeOmlx(): Promise<FakeServer> {
       });
     }
 
+    function usage() {
+      if (state.adminDenied) {
+        return reply({ detail: 'test-credential' }, 403);
+      }
+
+      const counts = { completion_tokens: 240, requests: 3 };
+
+      return reply({
+        available: true,
+        daily: [{ ...counts, date: '2026-12-21' }],
+        dropped_requests: 0,
+        enabled: true,
+        end: '2026-12-22T00:00:00+01:00',
+        hourly: [{ ...counts, timestamp_hour: Date.parse('2026-12-21T12:00:00+01:00') / 1000 }],
+        models: [{ ...counts, model_id: 'alpha', private: 'test-credential' }],
+        range: 'today',
+        start: '2026-12-21T00:00:00+01:00',
+        totals: { ...counts, cache_efficiency: 0.75, generation_tps: 48, prefill_tps: 800, prompt_tokens: 400 },
+      });
+    }
+
+    if (request.url === '/admin/api/usage?range=today&include_details=true') {
+      return usage();
+    }
+
     if (request.url === '/admin/api/activity') {
       state.activityReads++;
 

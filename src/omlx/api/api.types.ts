@@ -1,5 +1,6 @@
 import type { Result } from '../client/client.types.ts';
 import type { Problem } from '../models/models.types.ts';
+import type { Period, Usage } from '../usage/usage.types.ts';
 import type { ServerActivity } from './admin/activity/activity.types.ts';
 import type { Health } from './default/health/health.types.ts';
 import type { ModelInventory, ModelList } from './default/models/models.types.ts';
@@ -102,6 +103,16 @@ type AdminApi = {
    * @returns Model activity or a failure independent of server status.
    */
   getServerActivity: () => Promise<Result<ServerActivity>>;
+  /**
+   * Read calendar history.
+   *
+   * @param range Server calendar range.
+   *
+   * @example await api.admin.getUsage('today')
+   *
+   * @returns Normalized history or a public error.
+   */
+  getUsage: (range: Period) => Promise<Result<Usage>>;
 };
 
 /**

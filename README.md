@@ -227,7 +227,7 @@ Use the Node.js and pnpm versions in `package.json`. Install with `pnpm install 
 ### oMLX API
 
 `src/omlx/api/` groups the operations in use by their OpenAPI tag. Untagged routes live under `default/`;
-`admin/activity/` contains the optional per-model activity read. `createApi(connection, signal)` binds the
+`admin/activity/` and `admin/usage/` cover live requests and calendar history. `createApi(connection, signal)` binds the
 service calls to one stored origin. `src/omlx/client/` combines the results and checks model residency before
 and after a change. The OpenCode plugin imports `default/chat/` directly to preserve streaming and cancellation.
 

@@ -48,6 +48,29 @@ it('keeps absent telemetry distinct from zero and aggregates only complete count
   });
 });
 
+it('keeps missing concurrent request measurements distinct from zero', async () => {
+  const client = createClient(connection, new AbortController().signal);
+
+  const model = {
+    active_requests: 2,
+    generating: [{ generated_tokens: 0 }, { request_id: 'private' }],
+    id: 'a',
+    prefilling: [],
+    waiting_requests: 0,
+  };
+
+  vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({ active_requests: 2, models_loading: 0, version: '0.8.7', waiting_requests: 0 }))
+    .mockResolvedValueOnce(Response.json({ active_models: { models: [model] } }));
+
+  const result = await client.activity(false);
+
+  expect(result.value?.models[0]?.requests).toEqual([
+    { elapsed: null, generated: 0, speed: null },
+    { elapsed: null, generated: null, speed: null },
+  ]);
+});
+
 it('rejects ambiguous inventory, preflight failures and unverified command outcomes', async ({ onTestFinished }) => {
   const { origin, server, state } = await fakeOmlx();
 

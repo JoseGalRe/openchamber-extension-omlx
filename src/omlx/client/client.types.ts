@@ -1,5 +1,6 @@
 import type { Activity } from '../activity/activity.types.ts';
 import type { Command, Problem, Snapshot } from '../models/models.types.ts';
+import type { Period, Usage } from '../usage/usage.types.ts';
 
 /**
  * A validated response or a public problem code.
@@ -56,4 +57,14 @@ export type Client = {
    * @returns Normalized server and model status.
    */
   inspect: () => Promise<Result<Snapshot>>;
+  /**
+   * Read aggregate usage from the administrative history.
+   *
+   * @param range Server calendar range.
+   *
+   * @example await client.usage('today')
+   *
+   * @returns Validated history or an independent failure.
+   */
+  usage: (range: Period) => Promise<Result<Usage>>;
 };

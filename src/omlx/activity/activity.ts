@@ -16,6 +16,7 @@ const modelActivity = z.object({
   id,
   prefilling: count,
   prompt: metric,
+  requests: z.optional(z.array(z.object({ elapsed: metric, generated: metric, speed: metric }))),
   speed: metric,
   waiting: count,
 });

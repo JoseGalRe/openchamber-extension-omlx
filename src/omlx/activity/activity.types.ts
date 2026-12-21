@@ -1,6 +1,24 @@
 import type { Problem } from '../models/models.types.ts';
 
 /**
+ * Anonymous measurements for one current generation.
+ */
+type Generation = {
+  /**
+   * Seconds since generation started.
+   */
+  elapsed: null | number;
+  /**
+   * Tokens emitted so far.
+   */
+  generated: null | number;
+  /**
+   * Tokens per second.
+   */
+  speed: null | number;
+};
+
+/**
  * Aggregate counters for one active model.
  */
 export type ModelActivity = {
@@ -32,6 +50,10 @@ export type ModelActivity = {
    * Total input tokens across current requests.
    */
   prompt: null | number;
+  /**
+   * Individual measurements when a model runs concurrent generations.
+   */
+  requests?: Generation[] | undefined;
   /**
    * Generation speed in tokens per second.
    */

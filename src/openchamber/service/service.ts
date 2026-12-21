@@ -5,6 +5,7 @@ import { createClient } from 'omlx/client/client.ts';
 import { chatEdit } from 'omlx/generation/generation.ts';
 import { command } from 'omlx/models/models.ts';
 import { serverInput, serverRef } from 'omlx/servers/servers.ts';
+import { period } from 'omlx/usage/usage.ts';
 
 import { createJobs } from '../jobs/jobs.ts';
 import { openServers } from '../servers/servers.ts';
@@ -34,6 +35,24 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   } catch {
     return null;
   }
+}
+
+async function usage(context: Target, client: Client, value: string) {
+  const { send, store, target } = context;
+
+  const range = period.safeParse(value);
+
+  if (!range.success) {
+    return send(404, { error: 'rejected' });
+  }
+
+  const result = await client.usage(range.data);
+
+  if (!store.connection(target)) {
+    return send(409, { error: 'stale' });
+  }
+
+  return result.error ? send(502, { error: result.error }) : send(200, result.value);
 }
 
 /**
@@ -234,7 +253,7 @@ export function createService(token: string, directory: string): Server {
 
     const context = { send, store, target };
 
-    if (probes.has(target.id) && route[3] !== 'activity' && route[3] !== 'snapshot') {
+    if (probes.has(target.id) && ['chat', 'commands', 'probe'].includes(String(route[3]))) {
       return send(409, { error: 'busy' });
     }
 
@@ -256,6 +275,10 @@ export function createService(token: string, directory: string): Server {
 
     const client = createClient(connection, signal);
 
+    if (route[4]) {
+      return usage(context, client, route[4]);
+    }
+
     return route[3] === 'activity' ? activity(context, client) : inspect(context, client);
   }
 
@@ -270,7 +293,7 @@ export function createService(token: string, directory: string): Server {
     }
 
     const path = String(request.url);
-    const route = /^\/servers\/(\d+)\/(\d+)\/(snapshot|commands|activity|chat|probe)$/.exec(path);
+    const route = /^\/servers\/(\d+)\/(\d+)\/(?:(snapshot|commands|activity|chat|probe)|usage\/([^/]+))$/.exec(path);
     const isSave = path === '/servers/save';
     const isRemove = path === '/servers/remove';
 

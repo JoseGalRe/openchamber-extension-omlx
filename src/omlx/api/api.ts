@@ -1,4 +1,5 @@
 import { getServerActivity } from './admin/activity/activity.ts';
+import { getUsage } from './admin/usage/usage.ts';
 import { health, isLoading } from './default/health/health.ts';
 import { listModels, listModelsStatus, modelPath } from './default/models/models.ts';
 import { serverStatus, telemetry } from './default/status/status.ts';
@@ -138,6 +139,7 @@ export function createApi(connection: Connection, signal: AbortSignal): OmlxApi 
   return {
     admin: {
       getServerActivity: get(getServerActivity),
+      getUsage: (range) => get(getUsage(range))(),
     },
     default: {
       health: get(health),

@@ -55,6 +55,13 @@ export function createClient(connection: Connection, signal: AbortSignal): Clien
         id: item.id,
         prefilling: item.prefilling.length,
         prompt: total('prompt_tokens'),
+        requests: requests.length > 1
+          ? requests.map((entry) => ({
+              elapsed: entry.elapsed_seconds ?? null,
+              generated: entry.generated_tokens ?? null,
+              speed: entry.tokens_per_second ?? null,
+            }))
+          : undefined,
         speed: total('tokens_per_second'),
         waiting: item.waiting_requests,
       };
@@ -186,5 +193,5 @@ export function createClient(connection: Connection, signal: AbortSignal): Clien
     return matches?.length === 1 && matches[0]?.loaded === isTarget && !matches[0].is_loading ? null : 'unknown';
   }
 
-  return { activity, change, inspect };
+  return { activity, change, inspect, usage: api.admin.getUsage };
 }

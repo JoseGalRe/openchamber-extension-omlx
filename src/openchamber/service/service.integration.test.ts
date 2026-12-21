@@ -10,6 +10,7 @@ import { activity } from 'omlx/activity/activity.ts';
 import { chatVariants } from 'omlx/chat/chat.ts';
 import { snapshot } from 'omlx/models/models.ts';
 import { serverList } from 'omlx/servers/servers.ts';
+import { usage } from 'omlx/usage/usage.ts';
 import { fakeOmlx } from 'tests/fixtures/fake-omlx/fake-omlx.ts';
 
 import { createService } from './service.ts';
@@ -30,7 +31,7 @@ async function configure(options: Record<string, unknown> = {}) {
 }
 
 function request(path: string, body?: unknown) {
-  const prefix = ['/activity', '/chat', '/commands', '/probe', '/snapshot'].includes(path) ? `/servers/1/${revision}` : '';
+  const prefix = ['/activity', '/chat', '/commands', '/probe', '/snapshot', '/usage/today'].includes(path) ? `/servers/1/${revision}` : '';
 
   return fetch(url + prefix + path, {
     headers: { authorization: 'Bearer service-token' },
@@ -129,20 +130,21 @@ it('reports local corruption without exposing database details or credentials', 
   expect(await json('/commands', {})).toEqual({ error: 'unknown' });
 });
 
-it.each(['/activity', '/snapshot', '/snapshot during load'])(
+it.each(['/activity', '/snapshot', '/snapshot during load', '/usage/today'])(
   'discards obsolete reads of %s',
   async (scenario) => {
     const original = fetch;
     const started = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
-    const path = scenario === '/activity' ? '/activity' : '/snapshot';
+    const path = scenario.endsWith('load') ? '/snapshot' : scenario;
+    const endpoint = path === '/usage/today' ? '/admin/api/usage?range=today&include_details=true' : '/api/status';
 
     let isFirst = true;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const response = await original(input, init);
 
-      if (isFirst && String(input) === `${upstream.origin}/api/status`) {
+      if (isFirst && String(input) === upstream.origin + endpoint) {
         isFirst = false;
         started.resolve();
         await resume.promise;
@@ -208,6 +210,24 @@ it('accepts an empty active_models.models list when the server has no resident m
   const data = activity.parse(await json('/activity'));
 
   expect(data).toMatchObject({ active: 0, detailError: null, loaded: [], models: [] });
+});
+
+it('isolates calendar history from live access and rejects arbitrary ranges', async () => {
+  const data = await json('/usage/today');
+  const history = usage.parse(data);
+
+  expect(JSON.stringify(data)).not.toContain('test-credential');
+  expect(history).toMatchObject({ cache: 75, input: 400, models: [{ id: 'alpha', output: 240 }], requests: 3 });
+  expect(history.buckets).toHaveLength(24);
+  expect(history.buckets[12]).toEqual({ label: '12:00', output: 240, requests: 3 });
+  expect(history.buckets[11]).toEqual({ label: '11:00', output: 0, requests: 0 });
+  expect(await request('/usage/today', {})).toHaveProperty('status', 405);
+  expect(await request('/servers/1/1/usage/today?model=a')).toHaveProperty('status', 404);
+
+  upstream.state.adminDenied = true;
+
+  expect(await json('/usage/today')).toEqual({ error: 'forbidden' });
+  expect(await request('/activity')).toHaveProperty('ok', true);
 });
 
 it('reports live per-model totals without forwarding private request metadata', async () => {
