@@ -53,6 +53,18 @@ export type ModelStatus = ModelIdentity & {
    */
   loaded: boolean;
   /**
+   * Context window configured for this model on the server, in tokens.
+   */
+  max_context_window?: number | undefined;
+  /**
+   * Configured output tokens, which the server may allow requests to override.
+   */
+  max_tokens?: number | undefined;
+  /**
+   * Native context capacity before server policy, in tokens.
+   */
+  model_context_length?: number | undefined;
+  /**
    * Whether unloading is prohibited.
    */
   pinned: boolean;

@@ -1,4 +1,5 @@
 import type { ChatModel } from '../chat/chat.types.ts';
+import type { ChatSettings } from '../generation/generation.types.ts';
 import type { PROBLEMS } from './models.ts';
 
 /**
@@ -27,9 +28,21 @@ export type Model = ChatModel & {
    */
   loading: boolean;
   /**
+   * Native model capacity in tokens, independent of the server context window.
+   */
+  nativeContext?: number | undefined;
+  /**
+   * Server output setting in tokens, for reference when editing local limits.
+   */
+  output?: number | undefined;
+  /**
    * Whether the model is protected from unloading.
    */
   pinned: boolean;
+  /**
+   * Local settings for this eligible model, if previously edited.
+   */
+  settings?: ChatSettings | undefined;
 };
 
 /**

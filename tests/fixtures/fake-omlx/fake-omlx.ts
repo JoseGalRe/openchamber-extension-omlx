@@ -178,9 +178,29 @@ export async function fakeOmlx(): Promise<FakeServer> {
 
         response.writeHead(200, { 'content-type': 'text/event-stream' });
 
+        const last = input.data?.messages.at(-1);
+
+        if (typeof last?.content === 'string' && last.content.startsWith('Call get_code once')) {
+          const first = { function: { name: 'get_code' }, id: 'check', index: 0, type: 'function' };
+          const second = { function: { arguments: '{}' }, index: 0 };
+
+          for (const call of [first, second]) {
+            const delta = { tool_calls: [call] };
+
+            response.write(`data: ${JSON.stringify({ ...info, choices: [{ delta, index: 0 }] })}\n\n`);
+          }
+
+          response.write('data: {"choices":[{"delta":{},"finish_reason":"tool_calls","index":0}]}\n\n');
+          response.end('data: [DONE]\n\n');
+
+          return;
+        }
+
+        const content = last?.role === 'tool' ? last.content : 'omlx-ok';
+
         response.write(`data: ${JSON.stringify({
           ...info,
-          choices: [{ delta: { content: 'omlx-ok', role: 'assistant' }, finish_reason: null, index: 0 }],
+          choices: [{ delta: { content, role: 'assistant' }, finish_reason: null, index: 0 }],
         })}\n\n`);
 
         response.write(`data: ${JSON.stringify({

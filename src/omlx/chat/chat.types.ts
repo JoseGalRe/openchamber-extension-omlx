@@ -11,6 +11,10 @@ export type ChatModel = {
    */
   id: string;
   /**
+   * Both catalog endpoints report a vision-language model.
+   */
+  images?: boolean | undefined;
+  /**
    * Reasoning modes advertised by oMLX.
    */
   reasoningLevels?: string[] | undefined;
@@ -33,11 +37,11 @@ type VariantBody = {
   /**
    * Explicit template switch, omitted for models without one.
    */
-  chat_template_kwargs?: ThinkingOptions;
+  chat_template_kwargs?: null | ThinkingOptions;
   /**
    * Named effort advertised by the model.
    */
-  reasoning_effort?: string;
+  reasoning_effort?: null | string;
 };
 
 /**

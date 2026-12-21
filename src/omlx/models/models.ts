@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 
 import { contextSize, reasoningLevels } from '../chat/chat.ts';
+import { chatSettings } from '../generation/generation.ts';
 
 import type { Command, Job, Model, Problem, Snapshot } from './models.types.ts';
 
@@ -32,10 +33,14 @@ const model: z.ZodMiniType<Model> = z.object({
   chat: z.boolean(),
   context: z.optional(contextSize),
   id: z.string(),
+  images: z.optional(z.boolean()),
   loaded: z.boolean(),
   loading: z.boolean(),
+  nativeContext: z.optional(contextSize),
+  output: z.optional(contextSize),
   pinned: z.boolean(),
   reasoningLevels: z.optional(reasoningLevels),
+  settings: z.optional(chatSettings),
 });
 
 export const command: z.ZodMiniType<Command> = z.strictObject({

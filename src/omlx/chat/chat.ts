@@ -75,5 +75,6 @@ export const contextSize: z.ZodMiniType<number> = z.int().check(z.positive());
 export const chatModels: z.ZodMiniType<ChatModel[]> = z.array(z.strictObject({
   context: z.optional(contextSize),
   id: z.string().check(z.maxLength(512), z.refine(isSimpleId)),
+  images: z.optional(z.boolean()),
   reasoningLevels: z.optional(reasoningLevels),
 })).check(z.maxLength(5000));

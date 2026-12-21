@@ -91,8 +91,11 @@ export function createClient(connection: Connection, signal: AbortSignal): Clien
     }
 
     const pool = probe.value.engine_pool;
-    const allowed = new Map(visible.value?.data.filter((item) => ['llm', 'vlm'].includes(item.model_type))
-      .map((item) => [item.id, item.max_model_len]));
+
+    const allowed = new Map(visible.value?.data
+      .filter((item) => ['llm', 'vlm'].includes(item.model_type))
+      .map((item) => [item.id, item]));
+
     const models: Model[] = [];
     const seen = new Set<string>();
 
@@ -106,14 +109,20 @@ export function createClient(connection: Connection, signal: AbortSignal): Clien
       seen.add(item.id);
 
       const actionable = isSimpleId(item.id) && !item.is_hidden && !item.is_helper;
+      const catalogModel = allowed.get(item.id);
+      const advertised = catalogModel?.max_model_len;
+      const configured = item.max_context_window;
 
       models.push({
         actionable,
         chat: actionable && allowed.has(item.id) && ['llm', 'vlm'].includes(item.model_type),
-        context: allowed.get(item.id),
+        context: advertised && configured ? Math.min(advertised, configured) : advertised ?? configured,
         id: item.id,
+        images: item.model_type === 'vlm' && catalogModel?.model_type === 'vlm',
         loaded: item.loaded,
         loading: item.is_loading,
+        nativeContext: item.model_context_length,
+        output: item.max_tokens,
         pinned: item.pinned,
         reasoningLevels: item.reasoning_levels,
       });
