@@ -58,12 +58,25 @@ memory usage and diagnostics.
   <a href="docs/assets/server.png"><img src="docs/assets/server.png" width="49%" alt="Server: Studio connected over HTTPS, using 26 of 48 GiB for models." /></a>
 </p>
 
+<details>
+<summary>Show more screenshots: model settings, diagnostics and Work Status</summary>
+
+Open the gear next to a model to adjust generation and token limits. Expand **Reasoning** and
+**Capabilities and diagnostics** to review the model's options and test streaming tools.
+
+<p align="center">
+  <a href="docs/assets/model-generation.png"><img src="docs/assets/model-generation.png" width="49%" alt="Demo-Vision-8B generation settings with a local context of 16,384 tokens and an output limit of 4,096." /></a>
+  <a href="docs/assets/model-diagnostics.png"><img src="docs/assets/model-diagnostics.png" width="49%" alt="Demo-Vision-8B with medium reasoning effort, image input and verified streaming tools." /></a>
+</p>
+
 **Settings** selects one server for the panel. **Work Status** keeps showing every saved server.
 
 <p align="center">
   <a href="docs/assets/settings.png"><img src="docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." /></a>
   <a href="docs/assets/work-status.png"><img src="docs/assets/work-status.png" width="49%" alt="Work Status: Studio generating and Lab idle, with separate charts and memory readings." /></a>
 </p>
+
+</details>
 
 ### Connect a server
 
