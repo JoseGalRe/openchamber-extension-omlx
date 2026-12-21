@@ -1,8 +1,7 @@
 html {
-  overflow-y: scroll;
+  overflow-y: auto;
 }
 
-/* The Panel fills the frame's height, so a tab can keep a note at the bottom of the page. */
 body {
   display: flex;
   flex-direction: column;
@@ -17,23 +16,17 @@ body {
   width: 100%;
 }
 
-html[data-oc-surface="page"] body {
-  padding: 20px 28px;
-}
-
 html[data-oc-surface="page"] #root {
   max-width: 960px;
   margin: 0 auto;
 }
 
-@media (max-width: 600px) {
+@media (min-width: 601px) {
   html[data-oc-surface="page"] body {
-    padding: 12px;
+    padding: 20px 28px;
   }
 }
 
-/* The shell is the query container: a tab's sections go in two columns by the Panel's own width, so the rail and a
-   narrow drawer keep one column whatever the window size. */
 .panel-shell {
   display: grid;
   flex: 1;
@@ -41,6 +34,7 @@ html[data-oc-surface="page"] #root {
   grid-template-rows: auto 1fr;
   gap: 12px;
   container: panel / inline-size;
+  overflow-wrap: anywhere;
 }
 
 .panel-header {
@@ -50,24 +44,223 @@ html[data-oc-surface="page"] #root {
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--oc-border, rgba(128, 128, 128, 0.24));
+  border-bottom: 1px solid var(--oc-border);
 }
 
-.text-link {
+.settings-page {
+  display: grid;
+  width: min(100%, 560px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.server-cards,
+.server-description {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+
+.server-card {
   padding: 0;
-  border: 0;
-  background: none;
-  color: var(--oc-primary-text, var(--oc-fg));
+  gap: 0;
+}
+
+.server-card[data-active="true"] {
+  background: color-mix(in srgb, var(--oc-primary) 9%, transparent);
+  border-color: color-mix(in srgb, var(--oc-primary) 70%, var(--oc-border));
+}
+
+.server-card-body,
+.server-actions {
+  display: flex;
+  align-items: center;
+}
+
+.server-actions {
+  padding-right: 8px;
+  gap: 4px;
+}
+
+.server-actions svg {
+  width: 16px;
+  height: 16px;
+}
+
+.server-choice {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  align-items: center;
   cursor: pointer;
-  font: inherit;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  overflow-wrap: anywhere;
+}
+
+.server-choice:hover {
+  background: color-mix(in srgb, var(--oc-fg) 4%, transparent);
+}
+
+.server-choice input {
+  flex: none;
+  accent-color: var(--oc-primary);
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.server-description {
+  gap: 3px;
+  min-width: 0;
+}
+
+.server-card .confirm-row {
+  margin: 0 10px 10px;
+}
+
+.server-form {
+  gap: 12px;
+}
+
+.server-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.server-check input {
+  margin: 0;
+  accent-color: var(--oc-primary);
+}
+
+.tab-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tab-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--oc-border);
+  color: var(--oc-muted);
+  font-size: 11px;
 }
 
 .section-header > .muted {
-  overflow-wrap: anywhere;
-  text-align: end;
   font-size: 12px;
+}
+
+.section-header > .muted {
+  text-align: end;
+}
+
+.memory,
+.model-row,
+.model-overview {
+  display: grid;
+  gap: 5px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.model-overview {
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.inventory {
+  border: 1px solid var(--oc-border);
+  border-radius: 8px;
+}
+
+.model-row {
+  padding: 11px 12px;
+}
+
+.model-row:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.model-row:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+.model-row[data-loaded="true"] {
+  background: color-mix(in srgb, var(--oc-success, #3fb950) 10%, transparent);
+}
+
+.model-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-head .truncate {
+  display: block;
+}
+
+.model-row + .model-row {
+  border-top: 1px solid var(--oc-border);
+}
+
+.model-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin-top: 3px;
+}
+
+.activity summary {
+  cursor: pointer;
+  color: var(--oc-muted);
+  padding-block: 4px;
+}
+
+.activity summary:hover {
+  color: var(--oc-fg);
+}
+
+@container panel (min-width: 560px) {
+  .model-overview {
+    grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
+    gap: 20px;
+  }
+
+  .speed-trace {
+    height: 96px;
+  }
+}
+
+@container panel (max-width: 300px) {
+  .panel-header [role="tab"] {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+}
+
+@container panel (min-width: 720px) {
+  .tab-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+    align-items: start;
+  }
+
+  .tab-grid > .section {
+    margin-top: 0;
+  }
+
+  .tab-grid > .section-wide {
+    grid-column: 1 / -1;
+  }
 }

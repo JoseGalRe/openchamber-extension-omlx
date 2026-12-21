@@ -2,12 +2,99 @@ body {
   padding: 2px 4px 6px;
 }
 
-.status-shell {
+.work-status {
+  --action-size: 28px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  overflow-wrap: anywhere;
 }
 
-.status-shell > :not(.status-toolbar) {
-  padding-inline: 8px;
+.status-actions {
+  grid-area: 1 / 1;
+  place-self: start end;
+  z-index: 1;
+  margin: 7px 9px;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.card.server-summary {
+  padding: 6px 8px 8px;
+  gap: 6px;
+  background: transparent;
+}
+
+.server-heading {
+  justify-self: start;
+  max-width: 100%;
+}
+
+/* Keep the shared controls mounted when refresh replaces the first server. */
+.status-actions + .server-summary {
+  grid-area: 1 / 1;
+}
+
+.status-actions + .server-summary .server-heading {
+  line-height: var(--action-size);
+  max-width: calc(100% - 2 * var(--action-size) - 14px);
+}
+
+@media (pointer: coarse) {
+  .work-status {
+    --action-size: 36px;
+  }
+}
+
+@media (hover: hover) {
+  .server-summary:hover,
+  .status-actions:hover + .server-summary {
+    background: color-mix(in srgb, var(--oc-fg, #e6e7ea) 5%, transparent);
+  }
+}
+
+.current-model {
+  flex-wrap: nowrap;
+}
+
+.current-model > :last-child {
+  flex-shrink: 0;
+}
+
+.work-status .meter {
+  flex: 1 1 40px;
+  min-width: 36px;
+}
+
+.work-status .generation {
+  grid-template-columns: minmax(0, auto) minmax(32px, 1fr) minmax(32px, 1fr) minmax(0, auto);
+  grid-template-areas:
+    "rate plot plot peak"
+    "state plot plot peak"
+    "state start end peak";
+  gap: 0 8px;
+}
+
+.trace-rate {
+  font-size: 16px;
+  align-self: end;
+}
+
+.trace-state {
+  justify-self: start;
+}
+
+.work-status .speed-trace {
+  height: 32px;
+}
+
+.trace-peak {
+  text-align: end;
+  color: var(--oc-fg);
+  font-size: 12px;
+}
+
+.trace-peak span {
+  display: block;
+  color: var(--oc-muted);
 }
