@@ -98,7 +98,7 @@ afterEach(async () => {
 it('rejects oversized, malformed and invalid edits without writing configuration', async () => {
   const input = { allowHttp: true, name: 'New', origin: 'https://another.test' };
 
-  for (const apiKey of ['two words', 'bad\nkey', 'á']) {
+  for (const apiKey of ['two words', 'bad\nkey', 'π']) {
     expect(await json('/servers/save', { ...input, apiKey })).toEqual({ error: 'invalid-server' });
   }
 

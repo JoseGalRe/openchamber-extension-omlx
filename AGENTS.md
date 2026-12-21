@@ -22,7 +22,8 @@ Omit internal names for earlier builds from code, documentation and release note
 - Put **every named type** in its owning module's `<module>.types.ts`, including private aliases, props, internal
   state and test contracts. Import it with `import type`. Keep schema validation and executable code in the
   implementation. Reuse the owner's contract across consumers. Avoid inline object contracts and shared type dumps.
-- Keep the implementation and its tests together. Give a new responsibility its own named subfolder. Reserve
+- Give each module an adjacent `<module>.test.ts` or `<module>.test.tsx`. Keep tab tests with their tab and
+  cross-tab behavior in `panel.test.tsx`. Give a new responsibility its own named subfolder. Reserve
   `index.ts` and `index.tsx` for entrypoints. Keep `src/index.ts` as the service bootstrap, and keep frame HTML,
   styles, `src/frames/base.css` and frame configuration in their existing locations.
 - `src/omlx/`: upstream HTTP, connection import, validation and normalization. Keep browser-safe contracts free of
@@ -49,6 +50,8 @@ Omit internal names for earlier builds from code, documentation and release note
 - Separate `const` and `let` groups with a blank line. Give destructuring, object and array literals and multiline
   declarations their own blocks. Separate side effects from a following `return` or `throw`. In tests group related
   assertions and leave a blank line before and after `flush()` and `dispose()` unless a block boundary is adjacent.
+- Use English in tests, including UI assertions. Use Spanish only when testing localization.
+  Use fictional server names and addresses in tests, documentation and screenshots.
 - Test observable behavior with Vite+ and existing helpers. Use temporary profiles, private SQLite files and loopback
   servers. Restore mocks, timers and environment, close handles and remove only test-owned files. Stop test services
   by their own PID. Never run writes, inference or load tests against a real server without approval and an agreed model.
