@@ -58,12 +58,25 @@ memory usage and diagnostics.
   <a href="docs/assets/server.png"><img src="docs/assets/server.png" width="49%" alt="Server: Studio connected over HTTPS, using 26 of 48 GiB for models." /></a>
 </p>
 
+<details>
+<summary>Show more screenshots: model settings, diagnostics and Work Status</summary>
+
+Open the gear next to a model to adjust generation and token limits. Expand **Reasoning** and
+**Capabilities and diagnostics** to review the model's options and test streaming tools.
+
+<p align="center">
+  <a href="docs/assets/model-generation.png"><img src="docs/assets/model-generation.png" width="49%" alt="Demo-Vision-8B generation settings with a local context of 16,384 tokens and an output limit of 4,096." /></a>
+  <a href="docs/assets/model-diagnostics.png"><img src="docs/assets/model-diagnostics.png" width="49%" alt="Demo-Vision-8B with medium reasoning effort, image input and verified streaming tools." /></a>
+</p>
+
 **Settings** selects one server for the panel. **Work Status** keeps showing every saved server.
 
 <p align="center">
   <a href="docs/assets/settings.png"><img src="docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." /></a>
   <a href="docs/assets/work-status.png"><img src="docs/assets/work-status.png" width="49%" alt="Work Status: Studio generating and Lab idle, with separate charts and memory readings." /></a>
 </p>
+
+</details>
 
 ### Connect a server
 
@@ -81,7 +94,8 @@ memory usage and diagnostics.
 ### Models and server resources
 
 **Models** lists busy models in memory first, followed by idle models in memory and then models on disk.
-Within each group the server's order is preserved. Long names take one line; hover over a name to see
+Within each group the server's order is preserved. Use **Previous** and **Next** above the list to browse
+five models at a time. The memory count covers the whole inventory. Long names take one line; hover over a name to see
 the full identifier. Confirmations always show the complete identifier.
 Select **Load** or **Unload**, verify the server and model, and
 confirm inline. Loading can evict another model; unloading releases memory and leaves files on disk. The service
@@ -132,16 +146,53 @@ can read `/api/status`. No admin login or additional credentials are required fo
    to the same absolute path in both processes. OpenCode needs direct network access to oMLX. If OpenChamber
    does not manage your OpenCode configuration, use **Add to global config** for the plugin on that machine.
 
-The plugin reads the local catalog every time the database changes (checked every three seconds). Only visible
-`llm` and `vlm` IDs common to both model endpoints are eligible, independent of residency. Native
-chat is text-only with tools disabled. The plugin uses `max_model_len` when available, otherwise 8192 tokens,
-and budgets a quarter of that context for output up to 4096 tokens. It reads the saved key for each matching
-chat request, sends it only to the saved `/v1/chat/completions` endpoint and refuses redirects.
+The plugin checks the local database every three seconds. Only visible `llm` and `vlm` IDs common to
+both model endpoints are eligible, independent of residency. Models identified as `vlm` by both endpoints
+also accept images in chat. The plugin reads the saved key for each matching request, sends it only to the
+saved `/v1/chat/completions` endpoint and refuses redirects.
+
+### Chat settings
+
+Select the server in **Settings**. In **Models**, open the gear next to a chat model, even if the model
+is on disk. A dot marks customized settings or a draft. **Show in OpenCode** controls the automatic
+provider. Hiding the last model removes that provider from the picker. Locally hidden models stay in
+the inventory so you can make them visible again. Loading and unloading models works independently.
+
+- **Local context** sets OpenCode's token budget for the conversation and response. The ceiling is the
+  smaller of `max_model_len` and `max_context_window` when both are available. With neither, the plugin
+  uses 8192 tokens. **Native** reports the model's original capacity for reference. For example, a model
+  with 1,048,576 native tokens and a 524,288-token oMLX window can use 131,072 locally. Raising the
+  server limit requires a separate change in oMLX. The plugin never sends `context` in the chat body.
+- **Output tokens** sets `max_tokens` for a response. The dialog shows the server's output setting for
+  reference. The local output limit, repetition window and reasoning budget must each fit the local
+  context. Without an output override the plugin budgets a quarter of the local context, capped at 4096 tokens.
+
+- Adjust temperature, Top P, Top K and Min P. Expand **Penalties**, **Reasoning**,
+  **Advanced sampling** or **Stopping** for repetition controls, reasoning effort and budget, seed, XTC,
+  n-gram controls and up to four stop sequences. Support for individual fields depends on the model and
+  server.
+- Leave a field empty to inherit defaults. Zero is an explicit value. Use **↶** to clear one override or
+  **Inherit all** to clear all generation overrides. **Save** applies to the current server and model.
+  **Discard** restores the saved values. Closing the dialog keeps a draft while you stay in **Models**.
+  Save before leaving the tab or switching servers.
+- The plugin applies the overrides to requests from the automatic provider. The settings are shared by
+  users of this OpenChamber installation. Keep secrets out of stop sequences and other provider metadata.
+  The extension leaves global oMLX settings and manual providers untouched.
+
+### Verify tool support
+
+Tools start disabled. Load the model and wait until the server is idle. Open the model's gear, expand
+**Capabilities and diagnostics**, choose **Test tools** and confirm the server and model. This sends
+up to two short streaming requests using a fixed test prompt and a synthetic tool result. The test runs
+no external commands. A successful round trip enables tools for this model; a failed round trip disables
+them. A canceled or timed-out test preserves the previous result. If verification fails, check the model's
+chat template and retry when the server is free.
+Normal tool calls run through OpenCode and its permission controls.
 
 **Reasoning effort:** refresh each server after upgrading. The chat selector follows each model's
 `reasoning_levels` from `/v1/models/status`. For example, a model may expose `off`, `auto`, `low`, `high` and
 `xhigh` (Extra high). `auto` leaves oMLX's defaults in effect. The plugin offers no variants when the
-server reports no controls. Maintain any existing manual providers separately.
+server reports no controls. A variant selected in chat overrides the saved effort.
 
 **Provider logo:** the extension manifest maps the first 128 server IDs for both automatic and manual providers to the
 theme-aware oMLX icon. OpenChamber allows 256 exact logo IDs. Higher IDs still work with the host fallback.
@@ -160,9 +211,10 @@ remains for rollback; subsequent edits to it have no effect. If initialization f
 or move the invalid file and refresh. After verifying the import, secure or remove the old copy separately.
 Downgrading to the file-based version uses only that file and cannot read subsequent SQLite changes.
 
-The service migrates the original SQLite schema from version 1 to 2, adding the chat inventory to each
-server. Back up the private database with the service stopped before upgrading if you plan to roll back:
-the previous SQLite build requires a version 1 backup.
+The service upgrades SQLite schemas 1 and 2 to schema 3 in one transaction. It preserves existing server
+IDs, revisions, keys and catalogs and stores chat preferences separately from refreshed inventories.
+Changing a server's origin clears its chat preferences and tool checks. Back up the private database with
+the service stopped before upgrading. To roll back to 0.2.0, restore its schema 2 backup and matching plugin.
 
 ## Development
 

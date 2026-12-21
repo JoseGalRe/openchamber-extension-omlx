@@ -1,5 +1,21 @@
 # openchamber-omlx
 
+## 0.3.0
+
+### Minor Changes
+
+- Open the gear next to a model in **Models** to choose whether it appears in OpenCode and set generation,
+  reasoning and stop preferences. Closing the dialog keeps your draft while you stay in **Models**.
+- Set a local context window and output budget per server and model. The dialog shows the native capacity
+  and server limits separately. Local changes leave the oMLX server settings untouched.
+- Send images to compatible vision models in chat. To enable tools, load a model, wait for the server to
+  become idle, then confirm **Test tools** in **Capabilities and diagnostics**. The check sends up to two
+  short requests to verify a streamed tool call and its result.
+- Browse five models at a time. Switching between long and short tabs keeps the panel margins aligned.
+- Upgrading preserves connections, credentials and catalogs. The service migrates local storage to schema 3.
+  Refresh **Models** for each server to discover image support and updated token limits. Manual providers
+  and the default OpenCode model stay unchanged.
+
 ## 0.2.0
 
 ### Minor Changes
