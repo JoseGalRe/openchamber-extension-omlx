@@ -73,7 +73,7 @@ Open the gear next to a model to adjust generation and token limits. Expand **Re
 
 <p align="center">
   <a href="docs/assets/settings.png"><img src="docs/assets/settings.png" width="49%" alt="Settings: Studio selected, with Lab available as a second server." /></a>
-  <a href="docs/assets/work-status.png"><img src="docs/assets/work-status.png" width="49%" alt="Work Status: Studio generating and Lab idle, with separate charts and memory readings." /></a>
+  <a href="docs/assets/work-status.png"><img src="docs/assets/work-status.png" width="49%" alt="Work Status with a live chart and a collapsed server showing its current speed." /></a>
 </p>
 
 </details>
@@ -86,7 +86,8 @@ Open the gear next to a model to adjust generation and token limits. Expand **Re
    on that connection. The service refuses redirects.
 2. **Save** opens Models for that server. Use **Settings → Add server** for additional origins. Select a
    server card in **Settings** to switch. Selection is local to each open panel; reopening selects the first
-   saved server. Each origin can appear once. Refresh to see changes made in another panel.
+   saved server unless you open a specific server from Work Status. Each origin can appear once.
+   Refresh to see changes made in another panel.
 3. In **Settings**, edit the name, address or key, or remove a server after confirmation. A blank key preserves
    a saved one at the same address. To change the address, enter a replacement key or explicitly remove the old
    one. Removing a connection withdraws its automatic provider. oMLX and manually registered providers remain unchanged.
@@ -137,9 +138,13 @@ includes concurrent generations without exposing request IDs or prompts.
 Open **Work Status → oMLX** alongside the chat to monitor all saved servers at once. Each server shows
 its own output rate, one-minute trace and peak, first generating model, memory and request counts,
 including activity from other clients.
-Hover over a server name to see its address. Use **↻** beside the oMLX title to refresh all connections
-after editing them, or **↗** to open the panel.
-Hosts without title controls show the actions inside the frame. A missing key or a failed read affects only that server.
+Click a server name or its chevron to collapse or expand its details. Collapsed cards keep showing current
+activity and output speed. A dash means the speed is unavailable. OpenChamber remembers each choice on this
+device when device storage is available. Hover over the server name to see its address.
+
+Click elsewhere on a card to open **Models** for that server. If the connection has changed or been removed,
+the panel opens **Settings** and warns you. Use **↻** beside the oMLX title to refresh the list.
+Hosts without title controls show refresh inside the frame. A missing key or a failed read affects only that server.
 Work Status runs up to four activity reads concurrently. The mobile panel supports monitoring in Models;
 Work Status depends on host support.
 

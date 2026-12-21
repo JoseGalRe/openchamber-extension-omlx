@@ -9,6 +9,7 @@ import { Tabs } from '../components/tabs/tabs.tsx';
 import { createLocale, Locale } from '../locale/locale.ts';
 import { createActivity } from '../monitor/monitor.ts';
 import { createSectionPreferences, Sections } from '../sections/sections.ts';
+import { readServerLink } from '../server-link/server-link.ts';
 
 import { ModelsTab } from './tabs/models/models.tsx';
 import { ServerTab } from './tabs/server/server.tsx';
@@ -19,6 +20,7 @@ import type { PanelProps } from './panel.types.ts';
 import type { ChatEdit } from 'omlx/generation/generation.types.ts';
 import type { Command, Job, Problem, Snapshot } from 'omlx/models/models.types.ts';
 import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
+import type { GuestItem } from '@openchamber/sdk';
 import type { JSX } from '@solidjs/web';
 
 /**
@@ -51,6 +53,7 @@ export function Panel(props: PanelProps): JSX.Element {
   const [changeError, setChangeError] = createSignal<null | Problem>(null);
   const [reading, setReading] = createSignal(false);
   const [sending, setSending] = createSignal(false);
+  const [missingTarget, setMissingTarget] = createSignal(false);
 
   const isPending = () => operation()?.status === 'pending';
   const isBusy = () => reading() || listing() || sending() || saving() || isPending();
@@ -72,6 +75,8 @@ export function Panel(props: PanelProps): JSX.Element {
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let isDisposed = false;
+  let stopItems: (() => void) | undefined;
+  let requested: ServerRef | undefined;
 
   // Solid batches signal updates. A second click can arrive before disabled controls render.
   let isWriting = false;
@@ -95,6 +100,7 @@ export function Panel(props: PanelProps): JSX.Element {
     sequence++;
 
     setReading(false);
+    setMissingTarget(false);
     setSelected(server);
     setChangeError(null);
 
@@ -140,7 +146,29 @@ export function Panel(props: PanelProps): JSX.Element {
     }
 
     setServers(result.value);
+
+    if (requested) {
+      const target = requested;
+      const match = result.value.find((server) => server.id === target.id && server.revision === target.revision);
+
+      requested = undefined;
+      select(match);
+      setMissingTarget(!match);
+      setTab(match ? 'models' : 'settings');
+
+      return;
+    }
+
     select(result.value.find((server) => server.id === selected()?.id) ?? result.value[0]);
+  }
+
+  function finishWrite() {
+    isWriting = false;
+
+    // A card click during a write must not change the target of its completion handlers.
+    if (requested && !isDisposed) {
+      void reload();
+    }
   }
 
   async function submit(input: ServerInput | ServerRef): Promise<null | Problem> {
@@ -153,7 +181,7 @@ export function Panel(props: PanelProps): JSX.Element {
 
     const result = 'name' in input ? await api.save(input) : await api.remove(input);
 
-    isWriting = false;
+    finishWrite();
 
     if (isDisposed) {
       return null;
@@ -246,7 +274,7 @@ export function Panel(props: PanelProps): JSX.Element {
 
     const result = await api.change(server, input);
 
-    isWriting = false;
+    finishWrite();
 
     if (isDisposed) {
       return;
@@ -271,7 +299,7 @@ export function Panel(props: PanelProps): JSX.Element {
 
     const result = await api.configure(server, input, action);
 
-    isWriting = false;
+    finishWrite();
 
     if (isDisposed) {
       return null;
@@ -307,13 +335,26 @@ export function Panel(props: PanelProps): JSX.Element {
     }
   }
 
+  function openServer(item: GuestItem | null) {
+    const target = readServerLink(item);
+
+    if (!target) {
+      return;
+    }
+
+    requested = target;
+    void reload();
+  }
+
   onSettled(() => {
     document.addEventListener('visibilitychange', visibility);
     void reload();
+    stopItems = host.onItem(openServer);
   });
 
   onCleanup(() => {
     isDisposed = true;
+    stopItems?.();
     clearTimeout(timer);
     document.removeEventListener('visibilitychange', visibility);
   });
@@ -348,6 +389,8 @@ export function Panel(props: PanelProps): JSX.Element {
           </header>
 
           <div class="tab-page">
+            <Show when={missingTarget()}><p class="outcome error-text" role="alert">{t('error.stale')}</p></Show>
+
             <Show when={tab() === 'settings' || tab() === 'usage' ? listError() : problem()}>
               {(issue) => <p class="outcome error-text" role="alert">{t(`error.${issue()}`)}</p>}
             </Show>

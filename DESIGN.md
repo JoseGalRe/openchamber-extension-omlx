@@ -88,10 +88,10 @@ refresh and `.mono` for technical identifiers.
   Provide exact interval counts alongside the chart. Keep request details separate from historical totals.
 - Work Status starts at the height in `package.json` and asks the host to resize as its compact grid changes.
   Give each server a transparent, outlined card with a background tint only on hover. Show the address
-  in the server name's tooltip and the card's accessible name. Publish refresh and open-panel controls
-  in the host's section title. The SDK uses one label for the button, tooltip and accessible name.
-  Use `↻` for refresh and `↗` for opening the panel. Keep the localized frame buttons available until
-  the host accepts the controls.
+  in the server name's tooltip and the card's accessible name. Publish `↻` in the host's section title.
+  Keep the localized refresh button available until the host accepts the control.
+  The name and chevron toggle details. Keep current activity and speed visible when collapsed and remember
+  the choice per server on this device. Give the rest of the card a separate keyboard action to open Models.
   Fit the rate, a line chart and the peak on one row per server.
   Retain scrolling if resizing is unavailable.
 

@@ -1,12 +1,15 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show, untrack } from 'solid-js';
 
 import { createApi } from '../api/api.ts';
-import { SpeedTrace, Summary } from '../components/activity/activity.tsx';
+import { activityState, rate, SpeedTrace, Summary } from '../components/activity/activity.tsx';
+import { Button } from '../components/button/button.tsx';
+import { ChevronIcon } from '../components/chevron-icon/chevron-icon.tsx';
 import { IconButton } from '../components/icon-button/icon-button.tsx';
-import { OpenPanelIcon } from '../components/open-panel-icon/open-panel-icon.tsx';
 import { RefreshIcon } from '../components/refresh-icon/refresh-icon.tsx';
 import { createLocale, Locale } from '../locale/locale.ts';
 import { createActivity, createActivityReader } from '../monitor/monitor.ts';
+import { createSectionPreferences } from '../sections/sections.ts';
+import { serverLink } from '../server-link/server-link.ts';
 
 import type { StatusProps } from './status.types.ts';
 import type { Problem } from 'omlx/models/models.types.ts';
@@ -25,6 +28,7 @@ export function StatusSection(props: StatusProps): JSX.Element {
   const host = untrack(() => props.host);
   const locale = createLocale(host);
   const api = createApi(host);
+  const sections = createSectionPreferences(() => props.storage);
 
   const { t } = locale;
 
@@ -64,11 +68,15 @@ export function StatusSection(props: StatusProps): JSX.Element {
     setReading(false);
   }
 
-  async function openPanel(): Promise<void> {
+  async function openPanel(server?: ServerInfo): Promise<void> {
     setOpenFailed(false);
 
     try {
-      await host.openSurface('plugin:omlx');
+      if (server) {
+        await host.openSurface('plugin:omlx', { item: serverLink(server) });
+      } else {
+        await host.openSurface('plugin:omlx');
+      }
     } catch {
       setOpenFailed(true);
     }
@@ -77,22 +85,13 @@ export function StatusSection(props: StatusProps): JSX.Element {
   function activate(event: GuestStatusControlEvent) {
     if (event.id === 'refresh') {
       void reload();
-    } else if (event.id === 'open-panel') {
-      void openPanel();
     }
   }
 
   // OpenChamber retires the header on a directory change. The SDK delivers the first directory
   // (including null) after the handshake and rejects publication on hosts without status controls.
   createEffect((): GuestStatusControl[] | undefined => {
-    if (directory() === undefined) {
-      return undefined;
-    }
-
-    return [
-      { disabled: reading(), id: 'refresh', kind: 'button', label: '↻' },
-      { id: 'open-panel', kind: 'button', label: '↗' },
-    ];
+    return directory() === undefined ? undefined : [{ disabled: reading(), id: 'refresh', kind: 'button', label: '↻' }];
   }, (controls) => {
     if (!controls) {
       return undefined;
@@ -144,25 +143,70 @@ export function StatusSection(props: StatusProps): JSX.Element {
 
   function serverSummary(server: ServerInfo) {
     const monitor = createActivity(read, () => server);
+    const id = `status.${server.id}`;
+    const isCollapsed = () => sections.get(id) ?? false;
+
+    sections.load(id);
+
+    function state(): string {
+      const sample = monitor.sample();
+
+      if (sample) {
+        return t(activityState(sample));
+      }
+
+      if (!server.hasKey) {
+        return t('settings.public');
+      }
+
+      return t(monitor.issue() ? 'activity.no-data' : 'common.reading');
+    }
 
     return (
       <div aria-label={`${server.name} · ${server.origin}`} class="card server-summary" role="group">
-        <strong class="server-heading truncate" title={server.origin}>{server.name}</strong>
+        <div class="server-heading">
+          <button
+            aria-expanded={isCollapsed() ? 'false' : 'true'}
+            class="section-toggle"
+            onClick={() => sections.set(id, !isCollapsed())}
+            type="button">
+            <ChevronIcon />
 
-        <Show
-          fallback={(
-            <>
-              <SpeedTrace compact sample={undefined} />
+            <strong class="truncate" title={server.origin}>{server.name}</strong>
+          </button>
 
-              <Show
-                fallback={<p class="compact muted" role="status">{server.hasKey ? t('common.reading') : t('error.missing-key')}</p>}
-                when={monitor.issue()}>
-                {(issue) => <p class="compact error-text" role="alert">{t(`error.${issue()}`)}</p>}
-              </Show>
-            </>
-          )}
-          when={monitor.sample()}>
-          {(sample) => <Summary compact sample={sample()} />}
+          <Show when={isCollapsed()}>
+            <span class="server-brief compact num">
+              <span class={monitor.sample()?.active ? 'success-text' : 'muted'}>{state()}</span>
+
+              <strong>{rate(monitor.sample()?.history.at(-1)?.speed ?? null, locale.language)}</strong>
+            </span>
+          </Show>
+        </div>
+
+        <button
+          aria-label={t('common.open-server', { name: server.name, origin: server.origin })}
+          class="server-open"
+          onClick={() => void openPanel(server)}
+          type="button"
+        />
+
+        <Show when={!isCollapsed()}>
+          <Show
+            fallback={(
+              <>
+                <SpeedTrace compact sample={undefined} />
+
+                <Show
+                  fallback={<p class="compact muted" role="status">{server.hasKey ? t('common.reading') : t('error.missing-key')}</p>}
+                  when={monitor.issue()}>
+                  {(issue) => <p class="compact error-text" role="alert">{t(`error.${issue()}`)}</p>}
+                </Show>
+              </>
+            )}
+            when={monitor.sample()}>
+            {(sample) => <Summary compact sample={sample()} />}
+          </Show>
         </Show>
       </div>
     );
@@ -180,10 +224,6 @@ export function StatusSection(props: StatusProps): JSX.Element {
               turning={reading()}>
               <RefreshIcon />
             </IconButton>
-
-            <IconButton label={t('common.open-panel')} onClick={() => void openPanel()}>
-              <OpenPanelIcon />
-            </IconButton>
           </div>
         </Show>
 
@@ -192,9 +232,15 @@ export function StatusSection(props: StatusProps): JSX.Element {
             <For
               each={servers()}
               fallback={(
-                <p class="compact muted" role="status">
-                  {reading() ? t('common.reading') : t('activity.configure')}
-                </p>
+                <>
+                  <p class="compact muted" role="status">
+                    {reading() ? t('common.reading') : t('activity.configure')}
+                  </p>
+
+                  <Show when={!reading()}>
+                    <Button label={t('common.open-panel')} onClick={() => void openPanel()} />
+                  </Show>
+                </>
               )}>
               {serverSummary}
             </For>
@@ -203,7 +249,9 @@ export function StatusSection(props: StatusProps): JSX.Element {
           {(issue) => <p class="compact error-text" role="alert">{t(`error.${issue()}`)}</p>}
         </Show>
 
-        <Show when={openFailed()}><p role="alert">{t('links.open-failed')}</p></Show>
+        <Show when={openFailed()}><p role="alert">{t('common.panel-failed')}</p></Show>
+
+        <Show when={sections.failed()}><p role="alert">{t('common.preferences')}</p></Show>
       </div>
     </Locale>
   );

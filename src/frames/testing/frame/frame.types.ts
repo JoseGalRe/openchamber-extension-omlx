@@ -7,13 +7,18 @@ import type { HostClient } from '@openchamber/sdk';
 import type { Mock } from 'vite-plus/test';
 
 /**
+ * SDK subscriptions and actions recorded in frame tests.
+ */
+type RecordedMethod = 'onDirectory' | 'onItem' | 'onStatusControl' | 'openSurface' | 'setHeight' | 'setStatusControls';
+
+/**
  * Host methods that tests can observe or delay independently.
  */
 type FrameHost = StatusProps['host'] & {
   /**
    * Recorded subscriptions and actions.
    */
-  [Key in 'onDirectory' | 'onStatusControl' | 'openSurface' | 'setHeight' | 'setStatusControls']: Mock<HostClient[Key]>;
+  [Key in RecordedMethod]: Mock<HostClient[Key]>;
 };
 
 /**

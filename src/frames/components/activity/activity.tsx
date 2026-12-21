@@ -8,6 +8,8 @@ import { Locale } from 'frames/locale/locale.ts';
 import { HISTORY_MS } from 'frames/monitor/monitor.ts';
 
 import type { DetailNoticeProps, PhaseProps, SpeedTraceProps, SummaryProps } from './activity.types.ts';
+import type { Sample } from 'frames/monitor/monitor.types.ts';
+import type { TranslationKey } from 'openchamber/i18n/i18n.types.ts';
 import type { JSX } from '@solidjs/web';
 
 function number(value: null | number, language: string) {
@@ -27,6 +29,25 @@ export function rate(value: null | number, language: string): string {
 }
 
 /**
+ * Describe live work even when the key cannot read individual generation speeds.
+ *
+ * @param sample Most recent activity for this server.
+ *
+ * @returns Localizable activity label.
+ */
+export function activityState(sample: Sample): TranslationKey {
+  if (sample.active) {
+    return sample.models.some((item) => item.generating) ? 'activity.generating' : 'activity.busy';
+  }
+
+  if (sample.waiting) {
+    return 'activity.queued';
+  }
+
+  return sample.loading ? 'models.loading' : 'activity.idle';
+}
+
+/**
  * Plot the selected server's last minute without filling gaps with idle readings.
  *
  * @param props Latest server sample.
@@ -43,19 +64,7 @@ export function SpeedTrace(props: SpeedTraceProps): JSX.Element {
   function state(): string {
     const sample = props.sample;
 
-    if (!sample || !latest()) {
-      return t('activity.no-data');
-    }
-
-    if (sample.active) {
-      return sample.models.some((item) => item.generating) ? t('activity.generating') : t('activity.busy');
-    }
-
-    if (sample.waiting) {
-      return t('activity.queued');
-    }
-
-    return sample.loading ? t('models.loading') : t('activity.idle');
+    return t(sample && latest() ? activityState(sample) : 'activity.no-data');
   }
 
   const peak = createMemo(() => Math.max(0, ...(props.sample?.history.map((point) => point.speed) ?? [])));

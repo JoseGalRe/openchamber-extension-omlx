@@ -4,6 +4,8 @@
     "error": "Error: ",
     "version": "Version {{version}}",
     "open-panel": "Open oMLX panel",
+    "open-server": "Open {{name}} in Models · {{origin}}",
+    "panel-failed": "OpenChamber could not open the oMLX panel.",
     "models": "Models",
     "server": "Server",
     "refresh": "Refresh",

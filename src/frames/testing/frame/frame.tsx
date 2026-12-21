@@ -74,6 +74,7 @@ export function setup(empty = false, status = false, storage?: SectionStorage): 
 
   const host = {
     onDirectory: vi.fn<HostClient['onDirectory']>().mockReturnValue(vi.fn()),
+    onItem: vi.fn<HostClient['onItem']>().mockReturnValue(vi.fn()),
     onLocale(receive: (language: string) => void) {
       locale.mockImplementation(receive);
       receive('en');
@@ -151,7 +152,9 @@ export function setup(empty = false, status = false, storage?: SectionStorage): 
     setStatusControls: vi.fn<HostClient['setStatusControls']>().mockResolvedValue(undefined),
   };
 
-  const view = mountView(() => status ? <StatusSection host={host} /> : <Panel host={host} storage={storage} />);
+  const view = mountView(() => status
+    ? <StatusSection host={host} storage={storage} />
+    : <Panel host={host} storage={storage} />);
 
   onTestFinished(() => {
     vi.restoreAllMocks();

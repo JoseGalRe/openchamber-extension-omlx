@@ -1,10 +1,73 @@
-import { expect, it, vi } from 'vite-plus/test';
+import { assert, expect, it, vi } from 'vite-plus/test';
 
 import { setup } from '../testing/frame/frame.tsx';
 import { flush, getByRole } from '../testing/testing.ts';
 
 import type { SectionStorage } from '../sections/sections.types.ts';
 import type { GuestRequestResult } from '@openchamber/sdk';
+
+it('opens Models for the card selected in Work Status and rejects a changed revision', async () => {
+  const view = setup();
+
+  await flush();
+
+  const receive = view.host.onItem.mock.calls[0]?.[0];
+
+  assert.isDefined(receive);
+  view.servers.push({ hasKey: true, id: 2, name: 'Lab', origin: 'https://lab.test', revision: 3 });
+  getByRole(view.root, 'tab', 'Usage').click();
+
+  await flush();
+
+  receive(null);
+  receive({ identifier: 'server:2:3', kind: 'link' });
+
+  await flush();
+
+  expect(view.root.textContent).toContain('lab.test');
+  expect(getByRole(view.root, 'tab', 'Models').getAttribute('aria-selected')).toBe('true');
+  expect(view.root.textContent).not.toContain('example.test');
+  receive({ identifier: 'server:2:2', kind: 'link' });
+
+  await flush();
+
+  expect(getByRole(view.root, 'alert').textContent).toContain('server or model changed');
+  expect(getByRole(view.root, 'tab', 'Settings').getAttribute('aria-selected')).toBe('true');
+
+  view.dispose();
+
+  expect(view.host.onItem.mock.results[0]?.value).toHaveBeenCalledOnce();
+});
+
+it('waits for a submitted operation before opening the latest linked server', async () => {
+  const view = setup();
+
+  await flush();
+
+  const receive = view.host.onItem.mock.calls[0]?.[0];
+  const slow = Promise.withResolvers<GuestRequestResult>();
+
+  assert.isDefined(receive);
+  view.servers.push({ hasKey: true, id: 2, name: 'Lab', origin: 'https://lab.test', revision: 1 });
+  getByRole(view.root, 'button', 'Load alpha').click();
+
+  await flush();
+
+  vi.spyOn(view.host, 'serviceRequest').mockReturnValueOnce(slow.promise);
+  getByRole(view.root, 'button', 'Load').click();
+  receive({ identifier: 'server:1:1', kind: 'link' });
+  receive({ identifier: 'server:2:1', kind: 'link' });
+
+  await flush();
+
+  expect(view.root.textContent).not.toContain('lab.test');
+  slow.resolve({ body: '{"error":"busy"}', status: 409 });
+
+  await flush();
+
+  expect(view.root.textContent).toContain('lab.test');
+  expect(view.root.textContent).not.toContain('example.test');
+});
 
 it('handles storage errors, missing snapshots, incorrect origins and unavailable activity', async () => {
   const view = setup(false, false, {

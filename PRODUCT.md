@@ -31,7 +31,8 @@ monitor all saved servers.
 - **Server:** show metrics for the selected server. Keep server totals available if per-model activity fails.
 - **Usage:** compare live activity and inspect one server's calendar history and current requests. Keep this
   selection independent of the target for model operations.
-- **Work Status:** summarize server and model activity without requiring the panel to be open.
+- **Work Status:** summarize server and model activity without requiring the panel to be open. Remember which
+  servers are collapsed on this device. Opening a card targets the corresponding server in Models.
 - **Connections:** keep server settings in extension-owned SQLite storage. Keep saved keys out of the frames.
 - **Model settings:** open the gear in Models to manage chat visibility, local context and generation settings
   for each model in the automatic OpenCode provider. Show server limits separately from local preferences.
