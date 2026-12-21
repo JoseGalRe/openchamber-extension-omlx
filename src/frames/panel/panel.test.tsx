@@ -3,7 +3,7 @@ import { assert, expect, it, onTestFinished, vi } from 'vite-plus/test';
 import { serverInput, serverRef } from 'omlx/servers/servers.ts';
 
 import { StatusSection } from '../status/status.tsx';
-import { flush, getByLabelText, getByRole, mountView, queryAllByRole } from '../testing/testing.ts';
+import { chooseOption, flush, getByLabelText, getByRole, mountView, queryAllByRole, typeInto } from '../testing/testing.ts';
 
 import { Panel } from './panel.tsx';
 
@@ -155,6 +155,380 @@ function setup(empty = false, status = false, storage?: SectionStorage) {
 
   return { ...view, activity, commands, field, fill, host, saved, servers, snapshot, state };
 }
+
+it('edits chat defaults independently, preserving zero and unsaved drafts across model changes', async () => {
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+  first.reasoningLevels = ['off', 'low', 'high'];
+  view.snapshot.models.push({ ...first, context: 128, id: 'beta', reasoningLevels: [] });
+
+  await flush();
+
+  const button = (name: string) => getByRole(view.root, 'button', name);
+
+  expect(queryAllByRole(view.root, 'tab', 'Chat')).toHaveLength(0);
+  button('Configurar chat de alpha').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'dialog', 'alpha')).toHaveProperty('open', true);
+  expect(view.root.textContent).toContain('Entrada: texto');
+  expect(button('Probar herramientas')).toHaveProperty('disabled', true);
+
+  await typeInto(view.field('Temperatura'), '0');
+  await typeInto(view.field('Ajustar Top P'), '0.4');
+  await typeInto(view.field('Semilla'), '17');
+  await typeInto(view.field('Semilla'), '');
+  await typeInto(view.field('Semilla'), '3');
+  await chooseOption(view.root, 'Esfuerzo', 'low');
+  await chooseOption(view.root, 'Esfuerzo', 'Heredar');
+  await chooseOption(view.root, 'Esfuerzo', 'high');
+
+  const sequences = 'Secuencias de parada (hasta cuatro líneas de 128 caracteres)';
+  const stop = getByRole(view.root, 'textarea', sequences);
+
+  assert.instanceOf(stop, HTMLTextAreaElement);
+  stop.value = 'end\nhalt';
+  stop.dispatchEvent(new Event('input', { bubbles: true }));
+
+  await flush();
+
+  getByRole(view.root, 'switch', 'Mostrar en OpenCode').click();
+
+  await flush();
+
+  button('Cerrar y conservar el borrador').click();
+
+  await flush();
+
+  expect(queryAllByRole(view.root, 'dialog')).toHaveLength(0);
+  expect(view.root.textContent).toContain('Borrador');
+  button('Configurar chat de beta').click();
+
+  await flush();
+
+  expect(view.root.textContent).not.toContain('Razonamiento');
+  expect(view.field('Temperatura').value).toBe('');
+  await typeInto(view.field('Máx. de salida'), '129');
+  expect(getByRole(view.root, 'alert').textContent).toContain('Revisa los rangos');
+  expect(button('Guardar')).toHaveProperty('disabled', true);
+  button('Descartar').click();
+
+  await flush();
+
+  button('Cerrar y conservar el borrador').click();
+
+  await flush();
+
+  button('Configurar chat de alpha').click();
+
+  await flush();
+
+  expect(view.field('Temperatura').value).toBe('0');
+  expect(view.field('Top P').value).toBe('0.4');
+  button('Heredar Semilla').click();
+
+  await flush();
+
+  const edit = {
+    id: 'alpha',
+    parameters: { reasoning_effort: 'high', stop: ['end', 'halt'], temperature: 0, top_p: 0.4 },
+    revision: 0,
+    visible: false,
+  };
+
+  const call = vi.spyOn(view.host, 'serviceRequest').mockResolvedValueOnce({
+    body: JSON.stringify({ ...edit, revision: 1, tools: false }),
+    status: 200,
+  });
+
+  button('Guardar').click();
+  button('Guardar').click();
+
+  await flush();
+
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(call.mock.calls[0]?.[0]).toMatchObject({ method: 'POST', path: '/servers/1/1/chat' });
+  expect(JSON.parse(call.mock.calls[0]?.[0].body ?? '')).toEqual(edit);
+  expect(getByRole(view.root, 'status').textContent).toContain('Guardado');
+  expect(button('Guardar')).toHaveProperty('disabled', true);
+
+  button('Heredar todo').click();
+
+  await flush();
+
+  expect(view.field('Temperatura').value).toBe('');
+
+  const reopened = getByRole(view.root, 'textarea', sequences);
+
+  expect(reopened).toHaveProperty('value', '');
+  reopened.dispatchEvent(new Event('input', { bubbles: true }));
+
+  await flush();
+
+  call.mockResolvedValueOnce({ body: JSON.stringify({ error: 'stale' }), status: 409 });
+  button('Guardar').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'alert').textContent).toContain('cambió');
+  expect(button('Guardar')).toHaveProperty('disabled', false);
+});
+
+it('blocks diagnostics while loading or generating but allows local edits', async () => {
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+  first.loaded = true;
+  first.loading = true;
+  view.snapshot.models.push({ ...first, id: 'beta', loading: false });
+  view.activity.active = 1;
+
+  await flush();
+
+  const button = (name: string) => getByRole(view.root, 'button', name);
+
+  for (const id of ['alpha', 'beta']) {
+    button(`Configurar chat de ${id}`).click();
+
+    await flush();
+
+    expect(button('Probar herramientas')).toHaveProperty('disabled', true);
+    await typeInto(view.field('Contexto local'), '2048');
+    expect(button('Guardar')).toHaveProperty('disabled', false);
+    button('Cerrar y conservar el borrador').click();
+
+    await flush();
+  }
+});
+
+it('confirms tool probes, localizes pending results and rejects mismatched replies', async () => {
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+  first.loaded = true;
+  first.images = true;
+
+  await flush();
+
+  getByRole(view.root, 'button', 'Configurar chat de alpha').click();
+
+  await flush();
+
+  const button = (name: string) => getByRole(view.root, 'button', name);
+  const call = vi.spyOn(view.host, 'serviceRequest');
+  const result = Promise.withResolvers<GuestRequestResult>();
+
+  button('Probar herramientas').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'alert').textContent).toContain('alpha en Mac');
+  expect(call).not.toHaveBeenCalled();
+  button('Cancelar').click();
+
+  await flush();
+
+  button('Probar herramientas').click();
+
+  await flush();
+
+  call.mockReturnValueOnce(result.promise);
+  button('Ejecutar prueba').click();
+
+  await flush();
+
+  expect(call.mock.calls[0]?.[0].path).toBe('/servers/1/1/probe');
+  view.state.locale('en');
+
+  await flush();
+
+  expect(getByRole(view.root, 'status').textContent).toContain('Testing');
+
+  const cancel = new Event('cancel', { cancelable: true });
+
+  getByRole(view.root, 'dialog', 'alpha').dispatchEvent(cancel);
+  expect(cancel.defaultPrevented).toBe(true);
+
+  const saved = { id: 'alpha', parameters: {}, revision: 1, tools: true, visible: true };
+
+  result.resolve({ body: JSON.stringify(saved), status: 200 });
+
+  await flush();
+
+  expect(getByRole(view.root, 'status').textContent).toContain('verified and enabled');
+  button('Test tools').click();
+
+  await flush();
+
+  call.mockResolvedValueOnce({ body: JSON.stringify({ ...saved, revision: 2, tools: false }), status: 200 });
+  button('Run test').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'status').textContent).toContain('verification failed');
+  await typeInto(view.field('Temperature'), '1');
+  call.mockResolvedValueOnce({ body: JSON.stringify(saved), status: 200 });
+  button('Save').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'alert')).toBeDefined();
+  expect(view.field('Temperature').value).toBe('1');
+});
+
+it('keeps a dirty draft when refresh and save race, and requires discarding a conflicting revision', async () => {
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+
+  await flush();
+
+  getByRole(view.root, 'button', 'Configurar chat de alpha').click();
+
+  await flush();
+
+  await typeInto(view.field('Temperatura'), '0.6');
+
+  const call = vi.spyOn(view.host, 'serviceRequest');
+  const refresh = getByRole(view.root, 'button', 'Actualizar');
+
+  first.settings = { id: first.id, parameters: { temperature: 0 }, revision: 1, tools: false, visible: true };
+  refresh.click();
+  refresh.click();
+  getByRole(view.root, 'button', 'Guardar').click();
+
+  await flush();
+
+  expect(call.mock.calls.map(([request]) => request.path)).toEqual([
+    '/servers',
+    '/servers/1/1/snapshot',
+    '/servers/1/1/activity',
+  ]);
+
+  expect(view.field('Temperatura').value).toBe('0.6');
+  expect(getByRole(view.root, 'alert').textContent).toContain('cambió');
+  expect(getByRole(view.root, 'button', 'Guardar')).toHaveProperty('disabled', true);
+  getByRole(view.root, 'button', 'Descartar').click();
+
+  await flush();
+
+  expect(view.field('Temperatura').value).toBe('0');
+});
+
+it('ignores a late settings response after the panel closes', async () => {
+  const view = setup();
+  const pending = Promise.withResolvers<GuestRequestResult>();
+
+  await flush();
+
+  getByRole(view.root, 'button', 'Configurar chat de alpha').click();
+
+  await flush();
+
+  await typeInto(view.field('Temperatura'), '0.5');
+  vi.spyOn(view.host, 'serviceRequest').mockReturnValueOnce(pending.promise);
+  getByRole(view.root, 'button', 'Guardar').click();
+
+  await flush();
+
+  view.dispose();
+
+  pending.resolve({ body: '{}', status: 409 });
+
+  await flush();
+
+  expect(view.root.textContent).toBe('');
+});
+
+it('only offers chat settings for eligible models, including those hidden locally', async () => {
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+  view.snapshot.models.push({ ...first, chat: false, id: 'embed' });
+  first.settings = { id: first.id, parameters: {}, revision: 1, tools: false, visible: false };
+
+  await flush();
+
+  expect(queryAllByRole(view.root, 'button', 'Configurar chat de embed')).toHaveLength(0);
+  expect(view.root.textContent).toContain('Oculto en OpenCode');
+  getByRole(view.root, 'button', 'Configurar chat de alpha').click();
+
+  await flush();
+
+  expect(getByRole(view.root, 'switch', 'Mostrar en OpenCode').getAttribute('aria-checked')).toBe('false');
+  expect(view.root.textContent).toContain('Contexto estimado');
+});
+
+it('limits the local window to the server and the output to the local window, showing native capacity separately', async () => {
+  const view = setup();
+  const first = view.snapshot.models[0];
+
+  assert.isDefined(first);
+  first.context = 524_288;
+  first.nativeContext = 1_048_576;
+  first.output = 32_768;
+
+  await flush();
+
+  const button = (name: string) => getByRole(view.root, 'button', name);
+
+  button('Configurar chat de alpha').click();
+
+  await flush();
+
+  const dialog = getByRole(view.root, 'dialog', 'alpha');
+  const context = view.field('Contexto local');
+  const output = view.field('Máx. de salida');
+
+  expect(dialog.textContent).toContain('Nativo: 1.048.576');
+  expect(dialog.textContent).toContain('Salida oMLX: 32.768');
+  expect(dialog.textContent).toContain('Contexto oMLX: 524.288');
+  expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(true);
+  expect(context.max).toBe('524288');
+  expect(context.placeholder).toBe('524288');
+  expect(output.placeholder).toBe('4096');
+
+  await typeInto(context, '8192');
+
+  expect(output.placeholder).toBe('2048');
+  expect(output.value).toBe('');
+
+  await typeInto(context, '1048576');
+
+  expect(button('Guardar')).toHaveProperty('disabled', true);
+
+  await typeInto(view.field('Ajustar Contexto local'), '16384');
+
+  expect(context.value).toBe('16384');
+  expect(output.max).toBe('16384');
+
+  await typeInto(output, '32768');
+
+  expect(button('Guardar')).toHaveProperty('disabled', true);
+
+  await typeInto(output, '4096');
+
+  expect(button('Guardar')).toHaveProperty('disabled', false);
+  button('Heredar Contexto local').click();
+
+  await flush();
+
+  expect(output.max).toBe('524288');
+  expect(output.value).toBe('4096');
+  button('Heredar todo').click();
+
+  await flush();
+
+  expect(output.value).toBe('');
+  expect(button('Guardar')).toHaveProperty('disabled', true);
+});
 
 it('shows server totals, phases, unavailable counters and memory pressure without conflating null and zero', async () => {
   vi.useFakeTimers();

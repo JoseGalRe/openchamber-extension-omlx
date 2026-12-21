@@ -15,6 +15,7 @@ import { ServerTab } from './tabs/server/server.tsx';
 import { SettingsTab } from './tabs/settings/settings.tsx';
 
 import type { PanelProps } from './panel.types.ts';
+import type { ChatEdit } from 'omlx/generation/generation.types.ts';
 import type { Command, Job, Problem, Snapshot } from 'omlx/models/models.types.ts';
 import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
 import type { JSX } from '@solidjs/web';
@@ -51,6 +52,7 @@ export function Panel(props: PanelProps): JSX.Element {
   const [sending, setSending] = createSignal(false);
 
   const isPending = () => operation()?.status === 'pending';
+  const isBusy = () => reading() || listing() || sending() || saving() || isPending();
 
   const problem = createMemo(() => {
     return error() ?? view()?.inventoryError ?? view()?.statusError ?? view()?.catalogError;
@@ -72,6 +74,7 @@ export function Panel(props: PanelProps): JSX.Element {
 
   // Solid batches signal updates. A second click can arrive before disabled controls render.
   let isWriting = false;
+  let isReloading = false;
   let sequence = 0;
 
   function schedule(job: Job | null) {
@@ -110,10 +113,17 @@ export function Panel(props: PanelProps): JSX.Element {
   }
 
   async function reload() {
+    if (isWriting || isReloading) {
+      return;
+    }
+
+    isReloading = true;
     clearTimeout(timer);
     setListing(true);
 
     const result = await api.list();
+
+    isReloading = false;
 
     if (isDisposed) {
       return;
@@ -245,6 +255,45 @@ export function Panel(props: PanelProps): JSX.Element {
     setOperation(result.value);
     setChangeError(result.error);
     await refresh(server);
+  }
+
+  async function configure(input: ChatEdit, action: 'chat' | 'probe'): Promise<null | Problem> {
+    const server = selected();
+    const current = view();
+
+    if (isWriting || isReloading || !server || !current || reading() || listing() || isPending() || problem()) {
+      return 'busy';
+    }
+
+    isWriting = true;
+    setSaving(true);
+
+    const result = await api.configure(server, input, action);
+
+    isWriting = false;
+
+    if (isDisposed) {
+      return null;
+    }
+
+    setSaving(false);
+
+    if (result.error) {
+      return result.error;
+    }
+
+    const settings = result.value;
+
+    if (settings.id !== input.id || settings.revision !== input.revision + 1) {
+      return 'unknown';
+    }
+
+    setView({
+      ...current,
+      models: current.models.map((model) => model.id === input.id ? { ...model, settings } : model),
+    });
+
+    return null;
   }
 
   function visibility() {
@@ -380,12 +429,19 @@ export function Panel(props: PanelProps): JSX.Element {
                           when={!data().inventoryError || staleList()}>
                           <Show when={monitor.issue()}>{(issue) => <p class="outcome error-text">{t(`error.${issue()}`)}</p>}</Show>
 
-                          <ModelsTab
-                            change={(input) => void change(input)}
-                            disabled={Boolean(monitor.issue() || error()) || reading() || listing() || sending() || isPending()}
-                            sample={monitor.sample()}
-                            view={data()}
-                          />
+                          <Show when={selected()}>
+                            {(server) => (
+                              <ModelsTab
+                                busy={isBusy() || Boolean(problem())}
+                                change={(input) => void change(input)}
+                                configure={configure}
+                                disabled={isBusy() || Boolean(monitor.issue() || error())}
+                                sample={monitor.sample()}
+                                server={server()}
+                                view={data()}
+                              />
+                            )}
+                          </Show>
                         </Show>
                       )}
                       when={tab() === 'server'}>

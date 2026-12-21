@@ -1,10 +1,15 @@
+import type { ChatProps } from './chat/chat.types.ts';
 import type { Sample } from 'frames/monitor/monitor.types.ts';
 import type { Command, Model, Snapshot } from 'omlx/models/models.types.ts';
 
 /**
  * Inventory, activity and model controls.
  */
-export type ModelsProps = {
+export type ModelsProps = Pick<ChatProps, 'configure' | 'server'> & {
+  /**
+   * Block editing while the catalog is incomplete or a write is pending.
+   */
+  busy: boolean;
   /**
    * Submits a confirmed residency change.
    *
