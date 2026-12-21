@@ -25,6 +25,10 @@ html[data-oc-surface="page"] #root {
   html[data-oc-surface="page"] body {
     padding: 20px 28px;
   }
+
+  html[data-oc-surface="page"] .tab-page {
+    padding: 0;
+  }
 }
 
 .panel-shell {
@@ -367,6 +371,7 @@ html:has(.chat-page[open]) {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  padding: 4px;
 }
 
 .tab-footnote {
@@ -470,10 +475,21 @@ html:has(.chat-page[open]) {
   }
 }
 
-@container panel (max-width: 300px) {
+@container panel (max-width: 505px) {
   .panel-header [role="tab"] {
     padding-inline: 4px;
-    font-size: 11px;
+  }
+}
+
+@container panel (max-width: 425px) {
+  .panel-header [role="tablist"] {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  }
+
+  .panel-header [role="tab"] {
+    justify-content: center;
   }
 }
 
