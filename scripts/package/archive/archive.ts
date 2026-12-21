@@ -21,9 +21,9 @@ export const ZIP_LIMITS: ZipSize = {
 const ROOT_FILES = ['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md'];
 
 /**
- * Every entry carries this date, so the same build gives the same bytes.
+ * ZIP timestamps store local calendar fields. Keep those identical in every time zone.
  */
-const ENTRY_DATE = new Date('2026-01-01T00:00:00Z');
+const ENTRY_DATE = new Date(2026, 0, 1);
 
 /**
  * Collect only the declared build outputs, leaving unrelated files and old archives out.
@@ -38,7 +38,8 @@ export async function packageFiles(root: string): Promise<string[]> {
   const files = dist
     .filter((entry) => entry.isFile())
     .map((entry) => relative(root, join(entry.parentPath, entry.name)).split(sep).join('/'))
-    .filter((file) => /^dist\/(?:icon\.svg$|(?:panel|status|service)\/)/.test(file) && !file.endsWith('.zip'));
+    .filter((file) => /^dist\/(?:icon\.svg$|plugin\/index\.js$|(?:panel|status|service)\/)/.test(file))
+    .filter((file) => !file.endsWith('.zip'));
 
   return [...ROOT_FILES, ...files].toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }

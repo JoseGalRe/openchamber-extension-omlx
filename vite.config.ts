@@ -137,6 +137,13 @@ export default defineConfig({
       outDir: 'dist/service',
     },
     {
+      ...PACK_BASE,
+      entry: {
+        index: 'src/plugin/provider/provider.ts',
+      },
+      outDir: 'dist/plugin',
+    },
+    {
       ...FRAME_PACK,
       entry: {
         main: 'src/frames/panel/index.tsx',

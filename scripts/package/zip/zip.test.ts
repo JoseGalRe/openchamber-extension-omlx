@@ -10,6 +10,7 @@ import { assetName } from '#root/scripts/release/metadata/metadata.ts';
 import { limitViolations, readPackage, ZIP_LIMITS } from '../archive/archive.ts';
 
 import type { BuiltZip, PackageInfo } from '../archive/archive.types.ts';
+import type { LocalEntry } from './zip.types.ts';
 
 const { buildZip, readFile, writeFile } = vi.hoisted(() => ({
   buildZip: vi.fn<() => Promise<BuiltZip>>(),
@@ -54,9 +55,9 @@ beforeAll(() => {
  *
  * @returns The parsed local file header entries.
  */
-function localEntries(archive: Uint8Array): { flags: number; method: number; name: string }[] {
+function localEntries(archive: Uint8Array): LocalEntry[] {
   const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
-  const entries: { flags: number; method: number; name: string }[] = [];
+  const entries: LocalEntry[] = [];
 
   let offset = 0;
 
@@ -166,7 +167,7 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(JSON.parse(text('package.json'))).toMatchObject({ files: expect.arrayContaining([changelog]) });
   });
 
-  it('declares the oMLX frames and service without registering a provider plugin', () => {
+  it('declares the oMLX frames, service and provider plugin', () => {
     const parsed = parseManifestJson(text('package.json'));
 
     if (!parsed.ok) {
@@ -188,8 +189,11 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
     expect(text('dist/status/main.js').length).toBeGreaterThan(0);
     expect(service).toMatchObject({ entry: 'dist/service/index.js', runtime: 'host' });
     expect(text('dist/service/index.js')).toContain('createServer');
-    expect(opencodePlugin).toBeUndefined();
-    expect(Object.keys(files).some((file) => file.startsWith('dist/plugin/'))).toBe(false);
+    expect(opencodePlugin).toBe('dist/plugin');
+    expect(text('dist/plugin/index.js')).toContain('openchamber-omlx');
+    expect(parsed.manifest.contributes.providerLogos?.['openchamber-omlx']).toBe(panel.icon);
+    expect(parsed.manifest.contributes.providerLogos?.['openchamber-omlx-128']).toBe(panel.icon);
+    expect(parsed.manifest.contributes.providerLogos?.['omlx-128']).toBe(panel.icon);
   });
 
   it('carries a service that imports only Node’s own modules', () => {

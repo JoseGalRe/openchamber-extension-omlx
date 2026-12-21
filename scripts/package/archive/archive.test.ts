@@ -39,14 +39,15 @@ describe('readPackage', () => {
 });
 
 describe('packageFiles and buildZip', () => {
-  it('collects only the extension build and skips older ZIPs, plugins and unrelated docs', async () => {
+  it('includes the plugin entry and skips older ZIPs, stale bundles and unrelated docs', async () => {
     const root = await mkdtemp(join(tmpdir(), 'omlx-archive-'));
 
     try {
       await mkdir(join(root, 'dist', 'service'), { recursive: true });
       await mkdir(join(root, 'docs'));
       await mkdir(join(root, 'dist', 'plugin'));
-      await writeFile(join(root, 'dist', 'plugin', 'index.js'), 'ignored');
+      await writeFile(join(root, 'dist', 'plugin', 'index.js'), 'export default {};');
+      await writeFile(join(root, 'dist', 'plugin', 'old.js'), 'ignored');
       await writeFile(join(root, 'dist', 'icon.svg'), '<svg/>');
       await writeFile(join(root, 'docs', 'releasing.md'), 'ignored');
       await writeFile(join(root, 'package.json'), '{"name":"x"}');
@@ -63,13 +64,16 @@ describe('packageFiles and buildZip', () => {
         'LICENSE',
         'README.md',
         'dist/icon.svg',
+        'dist/plugin/index.js',
         'dist/service/index.js',
         'package.json',
       ]);
 
       const built = await buildZip(root, files);
 
-      expect(built.size.files).toBe(6);
+      expect(built.size.files).toBe(7);
+      // DOS local time and date in the first ZIP file header: midnight, January 1, 2026.
+      expect(built.bytes.slice(10, 14)).toEqual(Uint8Array.of(0, 0, 0x21, 0x5C));
       expect(built.size.compressedBytes).toBe(built.bytes.byteLength);
       expect(built.size.uncompressedBytes).toBeGreaterThan(0);
       expect(Object.keys(unzipSync(built.bytes)).toSorted((a, b) => (a < b ? -1 : Number(a > b)))).toEqual(files);
