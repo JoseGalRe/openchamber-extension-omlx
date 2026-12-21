@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 
+import { canUseTools } from 'omlx/api/default/chat/probe/probe.ts';
 import { createClient } from 'omlx/client/client.ts';
+import { chatEdit } from 'omlx/generation/generation.ts';
 import { command } from 'omlx/models/models.ts';
 import { serverInput, serverRef } from 'omlx/servers/servers.ts';
 
@@ -45,6 +47,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 export function createService(token: string, directory: string): Server {
   const shutdown = new AbortController();
   const operations = new Map<number, Jobs>();
+  const probes = new Set<number>();
   const deniedUntil = new Map<number, number>();
 
   let opening: Promise<null | ServerStore> | undefined;
@@ -68,7 +71,7 @@ export function createService(token: string, directory: string): Server {
 
     const target = 'name' in input ? input.target : input;
 
-    if (target && operations.get(target.id)?.current()?.status === 'pending') {
+    if (target && (probes.has(target.id) || operations.get(target.id)?.current()?.status === 'pending')) {
       return send(409, { error: 'busy' });
     }
 
@@ -131,9 +134,61 @@ export function createService(token: string, directory: string): Server {
 
     const job = initial?.status === 'pending' ? initial : latest ?? null;
 
-    store.publish(target, result.value);
+    const view = store.publish(target, result.value);
 
-    return send(200, { ...result.value, job });
+    return send(200, { ...view, job });
+  }
+
+  async function configure(context: Target, connection: Connection, body: unknown, signal?: AbortSignal) {
+    const { send, store, target } = context;
+
+    const input = chatEdit.safeParse(body).data;
+
+    if (!input) {
+      return send(400, { error: 'rejected' });
+    }
+
+    if (operations.get(target.id)?.current()?.status === 'pending') {
+      return send(409, { error: 'busy' });
+    }
+
+    if (!signal) {
+      const saved = store.configure(target, input);
+
+      return saved ? send(200, saved) : send(409, { error: 'stale' });
+    }
+
+    probes.add(target.id);
+
+    try {
+      const result = await createClient(connection, signal).inspect();
+
+      if (result.error) {
+        return send(502, { error: result.error });
+      }
+
+      const view = store.publish(target, result.value);
+      const model = view.models.find((item) => item.id === input.id && item.chat && item.loaded && !item.loading);
+
+      if (!model || view.active !== 0 || (model.settings?.revision ?? 0) !== input.revision) {
+        return send(409, { error: 'stale' });
+      }
+
+      const verified = await canUseTools(connection, model.id, signal);
+
+      // A cancellation or deadline provides no new evidence about the model.
+      if (signal.aborted) {
+        return send(504, { error: 'timeout' });
+      }
+
+      // A probe updates capability evidence only, never the frame's unsaved draft.
+      const current = model.settings ?? { ...input, parameters: {}, visible: true };
+      const saved = store.configure(target, current, verified);
+
+      return saved ? send(200, saved) : send(409, { error: 'stale' });
+    } finally {
+      probes.delete(target.id);
+    }
   }
 
   function change(context: Target, connection: Connection, body: unknown): void {
@@ -179,6 +234,10 @@ export function createService(token: string, directory: string): Server {
 
     const context = { send, store, target };
 
+    if (probes.has(target.id) && route[3] !== 'activity' && route[3] !== 'snapshot') {
+      return send(409, { error: 'busy' });
+    }
+
     if (route[3] === 'commands') {
       return change(context, connection, body);
     }
@@ -187,7 +246,15 @@ export function createService(token: string, directory: string): Server {
 
     response.on('close', () => closed.abort());
 
-    const client = createClient(connection, AbortSignal.any([shutdown.signal, closed.signal]));
+    const signal = AbortSignal.any([shutdown.signal, closed.signal]);
+
+    if (route[3] === 'chat' || route[3] === 'probe') {
+      const deadline = route[3] === 'probe' ? AbortSignal.any([signal, AbortSignal.timeout(17_000)]) : undefined;
+
+      return configure(context, connection, body, deadline);
+    }
+
+    const client = createClient(connection, signal);
 
     return route[3] === 'activity' ? activity(context, client) : inspect(context, client);
   }
@@ -203,7 +270,7 @@ export function createService(token: string, directory: string): Server {
     }
 
     const path = String(request.url);
-    const route = /^\/servers\/(\d+)\/(\d+)\/(snapshot|commands|activity)$/.exec(path);
+    const route = /^\/servers\/(\d+)\/(\d+)\/(snapshot|commands|activity|chat|probe)$/.exec(path);
     const isSave = path === '/servers/save';
     const isRemove = path === '/servers/remove';
 
@@ -211,7 +278,7 @@ export function createService(token: string, directory: string): Server {
       return send(404, { error: 'rejected' });
     }
 
-    const method = isSave || isRemove || route?.[3] === 'commands' ? 'POST' : 'GET';
+    const method = isSave || isRemove || (route && ['chat', 'commands', 'probe'].includes(String(route[3]))) ? 'POST' : 'GET';
 
     if (request.method !== method) {
       response.setHeader('Allow', method);

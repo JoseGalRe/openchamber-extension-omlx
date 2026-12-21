@@ -1,5 +1,6 @@
 import type { Activity } from 'omlx/activity/activity.types.ts';
 import type { Result } from 'omlx/client/client.types.ts';
+import type { ChatEdit, ChatSettings } from 'omlx/generation/generation.types.ts';
 import type { Command, Job, Snapshot } from 'omlx/models/models.types.ts';
 import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
 import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
@@ -59,6 +60,18 @@ export type Api = {
    * @returns Accepted job or failure code.
    */
   change: (server: ServerRef, input: Command) => Promise<Result<Job>>;
+  /**
+   * Save generation overrides or explicitly test tool support.
+   *
+   * @param server Selected server revision.
+   * @param edit Model and settings revision.
+   * @param action Local edit or confirmed probe.
+   *
+   * @example api.configure(server, edit, 'chat')
+   *
+   * @returns Updated settings or a safe failure.
+   */
+  configure: (server: ServerRef, edit: ChatEdit, action: 'chat' | 'probe') => Promise<Result<ChatSettings>>;
   /**
    * Validated server inventory.
    *

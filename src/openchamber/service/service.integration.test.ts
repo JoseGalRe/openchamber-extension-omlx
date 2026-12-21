@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test';
+import { afterEach, assert, beforeEach, expect, it, vi } from 'vite-plus/test';
 
 import { activity } from 'omlx/activity/activity.ts';
 import { chatVariants } from 'omlx/chat/chat.ts';
@@ -30,7 +30,7 @@ async function configure(options: Record<string, unknown> = {}) {
 }
 
 function request(path: string, body?: unknown) {
-  const prefix = ['/activity', '/commands', '/snapshot'].includes(path) ? `/servers/1/${revision}` : '';
+  const prefix = ['/activity', '/chat', '/commands', '/probe', '/snapshot'].includes(path) ? `/servers/1/${revision}` : '';
 
   return fetch(url + prefix + path, {
     headers: { authorization: 'Bearer service-token' },
@@ -265,14 +265,224 @@ it('retains the server averages when admin reads are denied and backs off until 
 });
 
 it('only proposes visible chat models and keeps residency independent from provider selection', async () => {
+  const beta = upstream.state.models.find((model) => model.id === 'beta');
+
+  assert.isDefined(beta);
+  beta.model_type = 'llm';
+
   const view = await inspect();
 
   expect(view.models).toHaveLength(5);
 
   expect(view.models.filter((model) => model.chat)).toMatchObject([
-    { id: 'alpha', loaded: true },
-    { id: 'beta', loaded: false },
+    { id: 'alpha', images: true, loaded: true },
+    { id: 'beta', images: false, loaded: false },
   ]);
+});
+
+it('respects the smaller advertised context and reports native capacity and output separately', async () => {
+  const [first, second] = upstream.state.models;
+
+  assert.isDefined(first);
+  assert.isDefined(second);
+  first.max_context_window = 16_384;
+  first.model_context_length = 1_048_576;
+  first.max_tokens = 4096;
+  second.max_context_window = 65_536;
+
+  const view = await inspect();
+
+  expect(view.models[0]).toMatchObject({ context: 16_384, nativeContext: 1_048_576, output: 4096 });
+  expect(view.models[1]?.context).toBe(32_768);
+
+  expect(await request('/chat', {
+    id: 'alpha',
+    parameters: { context: 32_768 },
+    revision: 0,
+    visible: true,
+  })).toHaveProperty('status', 409);
+});
+
+it('saves only eligible model overrides and keeps them across restarts, edits and catalog refreshes', async () => {
+  const parameters = {
+    context: 8192,
+    frequency_penalty: -1,
+    max_tokens: 512,
+    min_p: 0,
+    ngram_window: 32,
+    no_repeat_ngram_size: 3,
+    presence_penalty: 1,
+    reasoning_effort: 'low',
+    repetition_context_size: 128,
+    repetition_penalty: 1.2,
+    seed: 0,
+    stop: ['end'],
+    temperature: 0,
+    thinking_budget: 128,
+    top_k: 12,
+    top_p: 0.9,
+    xtc_probability: 0.1,
+    xtc_threshold: 0.2,
+  };
+
+  const input = { id: 'beta', parameters, revision: 0, visible: false };
+
+  expect(await request('/chat', input)).toHaveProperty('status', 409);
+  await inspect();
+
+  for (const invalid of [
+    { tools: true },
+    { parameters: { model: 'alpha' } },
+    { parameters: { context: 0 } },
+    { parameters: { context: 1.5 } },
+    { parameters: { temperature: 3 } },
+    { parameters: { top_k: 0.5 } },
+    { parameters: { stop: [''] } },
+    { parameters: { stop: ['a\nb'] } },
+  ]) {
+    expect(await request('/chat', { ...input, ...invalid })).toHaveProperty('status', 400);
+  }
+
+  for (const invalid of [
+    { id: 'hidden' },
+    { parameters: { reasoning_effort: 'unknown' } },
+    { parameters: { context: 32_769 } },
+    { parameters: { context: 4096, max_tokens: 4097 } },
+    { parameters: { context: 4096, thinking_budget: 4097 } },
+    { parameters: { context: 4096, repetition_context_size: 4097 } },
+    { parameters: { max_tokens: 40_000 } },
+    { parameters: { repetition_context_size: 40_000 } },
+    { parameters: { thinking_budget: 40_000 } },
+  ]) {
+    expect(await request('/chat', { ...input, ...invalid })).toHaveProperty('status', 409);
+  }
+
+  const saved = { ...input, revision: 1, tools: false };
+
+  expect(await json('/chat', input)).toEqual(saved);
+  expect(await request('/chat', input)).toHaveProperty('status', 409);
+
+  const before = await inspect();
+
+  expect(before.models[0]?.settings).toBeUndefined();
+  expect(upstream.state.chats).toEqual([]);
+  expect(upstream.state.writes).toEqual([]);
+
+  await restart();
+
+  const reopened = await inspect();
+
+  expect(reopened.models[1]?.settings).toEqual(saved);
+
+  const edit = { allowHttp: true, name: 'Renamed', origin: upstream.origin, target: { id: 1, revision } };
+
+  await request('/servers/save', edit);
+  revision++;
+
+  const renamed = await inspect();
+
+  expect(renamed.models[1]?.settings).toEqual(saved);
+
+  expect(await json('/chat', { ...input, parameters: {}, revision: 1, visible: true })).toMatchObject({
+    parameters: {},
+    revision: 2,
+    visible: true,
+  });
+});
+
+it('rejects concurrent writes and discards verification if the model disappears during the test', async () => {
+  const input = { id: 'alpha', parameters: {}, revision: 0, visible: true };
+  const original = fetch;
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (resource, init) => {
+    if (resource instanceof Request && resource.url.endsWith('/chat/completions')) {
+      started.resolve();
+      await resume.promise;
+    }
+
+    return original(resource, init);
+  });
+
+  const probe = request('/probe', input);
+
+  await started.promise;
+
+  try {
+    expect(await request('/chat', input)).toHaveProperty('status', 409);
+
+    const command = { action: 'unload', id: 'alpha', origin: upstream.origin };
+
+    expect(await request('/commands', command)).toHaveProperty('status', 409);
+    expect(await request('/servers/remove', { id: 1, revision })).toHaveProperty('status', 409);
+    expect(await request('/activity')).toHaveProperty('ok', true);
+
+    upstream.state.models.shift();
+
+    await inspect();
+  } finally {
+    resume.resolve();
+  }
+
+  expect(await probe).toHaveProperty('status', 409);
+  expect(upstream.state.writes).toEqual([]);
+});
+
+it('preserves the last verification and releases the server when a tool test expires', async () => {
+  const input = { id: 'alpha', parameters: {}, revision: 0, visible: true };
+  const saved = await json('/probe', input);
+  const original = fetch;
+  const deadline = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => ms === 17_000 ? deadline.signal : timeout(ms));
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation((resource, init) => {
+    if (resource instanceof Request && resource.url.endsWith('/chat/completions')) {
+      deadline.abort();
+    }
+
+    return original(resource, init);
+  });
+
+  expect(await request('/probe', { ...input, revision: 1 })).toHaveProperty('status', 504);
+
+  const view = await inspect();
+
+  expect(view.models[0]?.settings).toEqual(saved);
+  expect(upstream.state.chats).toEqual(['alpha', 'alpha']);
+  expect(await json('/chat', { ...input, revision: 1 })).toMatchObject({ revision: 2, tools: true });
+});
+
+it('only verifies streaming tools on explicit confirmation for a loaded, idle and current model', async () => {
+  const input = { id: 'alpha', parameters: { temperature: 1 }, revision: 0, visible: false };
+  const alpha = upstream.state.models.find((model) => model.id === 'alpha');
+
+  expect(await request('/probe', { ...input, id: 'beta' })).toHaveProperty('status', 409);
+
+  assert.isDefined(alpha);
+  alpha.is_loading = true;
+  expect(await request('/probe', input)).toHaveProperty('status', 409);
+  alpha.is_loading = false;
+
+  upstream.state.active = 1;
+
+  expect(await request('/probe', input)).toHaveProperty('status', 409);
+
+  upstream.state.active = 0;
+
+  expect(upstream.state.chats).toEqual([]);
+  expect(await json('/probe', input)).toEqual({ ...input, parameters: {}, revision: 1, tools: true, visible: true });
+  expect(await request('/probe', input)).toHaveProperty('status', 409);
+  expect(upstream.state.chats).toEqual(['alpha', 'alpha']);
+  expect(await json('/chat', { ...input, revision: 1 })).toEqual({ ...input, revision: 2, tools: true });
+  expect(await json('/probe', { ...input, parameters: {}, revision: 2 })).toEqual({ ...input, revision: 3, tools: true });
+  expect(upstream.state.writes).toEqual([]);
+
+  upstream.state.loading = true;
+
+  expect(await request('/probe', input)).toHaveProperty('status', 502);
 });
 
 it('offers only the reasoning controls advertised for each model', async () => {
@@ -407,6 +617,7 @@ it('isolates concurrent commands and prevents edits or deletion during a pending
     upstream.state.block = gate.promise;
 
     expect(await request('/commands', input)).toHaveProperty('status', 202);
+    expect(await request('/probe', { id: 'alpha', parameters: {}, revision: 0, visible: true })).toHaveProperty('status', 409);
     expect(await request('/servers/remove', { id: 1, revision })).toHaveProperty('status', 409);
     expect(await request('/servers/save', { ...config, target: { id: 1, revision } })).toHaveProperty('status', 409);
     expect(await request('/servers/2/1/commands', input)).toHaveProperty('status', 400);

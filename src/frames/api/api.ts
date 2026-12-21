@@ -1,11 +1,13 @@
 import * as z from 'zod/mini';
 
 import { activity } from 'omlx/activity/activity.ts';
+import { chatSettings } from 'omlx/generation/generation.ts';
 import { job, problems, snapshot } from 'omlx/models/models.ts';
 import { serverList } from 'omlx/servers/servers.ts';
 
 import type { Api, ServiceHost } from './api.types.ts';
 import type { Result } from 'omlx/client/client.types.ts';
+import type { ChatEdit } from 'omlx/generation/generation.types.ts';
 import type { Command } from 'omlx/models/models.types.ts';
 import type { ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
 import type { GuestRequest } from '@openchamber/sdk';
@@ -54,6 +56,13 @@ export function createApi(host: ServiceHost): Api {
         method: 'POST',
         path: `/servers/${id}/${revision}/commands`,
       }, job);
+    },
+    configure: ({ id, revision }: ServerRef, edit: ChatEdit, action: 'chat' | 'probe') => {
+      return call({
+        body: JSON.stringify(edit),
+        method: 'POST',
+        path: `/servers/${id}/${revision}/${action}`,
+      }, chatSettings);
     },
     inspect: ({ id, revision }: ServerRef) => {
       return call({ method: 'GET', path: `/servers/${id}/${revision}/snapshot` }, snapshot);
