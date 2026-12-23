@@ -1,7 +1,11 @@
 import type { Result } from '../client/client.types.ts';
 import type { Problem } from '../models/models.types.ts';
+import type { PolicyChange, Source, TuningChange } from '../policy/policy.types.ts';
+import type { ProfileEdit } from '../profiles/profiles.types.ts';
 import type { Period, Usage } from '../usage/usage.types.ts';
 import type { ServerActivity } from './admin/activity/activity.types.ts';
+import type { PolicyInventory } from './admin/policy/policy.types.ts';
+import type { Lists } from './admin/profiles/profiles.types.ts';
 import type { Health } from './default/health/health.types.ts';
 import type { ModelInventory, ModelList } from './default/models/models.types.ts';
 import type { ServerStatus, Telemetry } from './default/status/status.types.ts';
@@ -92,9 +96,17 @@ type DefaultApi = {
 };
 
 /**
- * Administrative reads that may require additional permissions.
+ * Administrative operations that may require additional permissions.
  */
 type AdminApi = {
+  /**
+   * Read throughput, accuracy and context benchmark status.
+   *
+   * @example await api.admin.benchmarks()
+   *
+   * @returns One activity result per benchmark type.
+   */
+  benchmarks: () => Promise<Result<boolean>[]>;
   /**
    * Read current per-model activity.
    *
@@ -113,6 +125,77 @@ type AdminApi = {
    * @returns Normalized history or a public error.
    */
   getUsage: (range: Period) => Promise<Result<Usage>>;
+  /**
+   * Read the administrative model inventory.
+   *
+   * @example await api.admin.listPolicies()
+   *
+   * @returns Public fields needed to verify one model's settings.
+   */
+  listPolicies: () => Promise<Result<PolicyInventory>>;
+  /**
+   * Inspect named configurations and the server's snapshot contract.
+   *
+   * @param id Selected model ID.
+   *
+   * @example await api.admin.listProfiles('alpha')
+   *
+   * @returns Both collections or a public problem.
+   */
+  listProfiles: (id: string) => Promise<Result<Lists>>;
+  /**
+   * Read recommended sampling settings for reset review.
+   *
+   * @param id Canonical model ID.
+   *
+   * @example await api.admin.recommended('alpha')
+   *
+   * @returns Model recommendations or a public error.
+   */
+  recommended: (id: string) => Promise<Result<Record<string, unknown>>>;
+  /**
+   * Apply one reviewed settings snapshot.
+   *
+   * @param id Canonical model ID.
+   * @param source Pasted recipe or factory reset.
+   *
+   * @example await api.admin.replaceSettings('alpha', 'reset')
+   *
+   * @returns A public error or null pending verification.
+   */
+  replaceSettings: (id: string, source: Source) => Promise<null | Problem>;
+  /**
+   * Change the next load's draft settings and check the unload response.
+   *
+   * @param change Reviewed tuning.
+   * @param paths Private identifiers resolved at preflight.
+   *
+   * @example await api.admin.updateAcceleration(change, paths)
+   *
+   * @returns A failure or null pending independent verification.
+   */
+  updateAcceleration: (change: TuningChange, paths: Map<string, string>) => Promise<null | Problem>;
+  /**
+   * Send a partial administrative edit once.
+   *
+   * @param change Reviewed server settings.
+   *
+   * @example await api.admin.updatePolicy(change)
+   *
+   * @returns An error or null pending verification.
+   */
+  updatePolicy: (change: PolicyChange) => Promise<null | Problem>;
+  /**
+   * Send a reviewed profile or template request once.
+   *
+   * @param id Selected model ID.
+   * @param edit Reviewed operation.
+   *
+   * @example await api.admin.updateProfile('alpha', edit)
+   *
+   * @returns A problem or null pending verification.
+   */
+  updateProfile: (id: string, edit: ProfileEdit) => Promise<null | Problem>;
 };
 
 /**

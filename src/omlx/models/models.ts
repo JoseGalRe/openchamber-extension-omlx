@@ -22,6 +22,9 @@ export const PROBLEMS = [
   'busy',
   'stale',
   'rejected',
+  'invalid-recipe',
+  'unsafe-replacement',
+  'unchanged',
   'unknown',
   'host',
 ] as const;
@@ -32,6 +35,7 @@ const model: z.ZodMiniType<Model> = z.object({
   actionable: z.boolean(),
   chat: z.boolean(),
   context: z.optional(contextSize),
+  hidden: z.optional(z.enum(['restorable', 'restricted'])),
   id: z.string(),
   images: z.optional(z.boolean()),
   loaded: z.boolean(),

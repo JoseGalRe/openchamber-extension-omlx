@@ -61,6 +61,10 @@ export type ModelStatus = ModelIdentity & {
    */
   max_tokens?: number | undefined;
   /**
+   * Name advertised by the public catalog in place of the canonical inventory ID.
+   */
+  model_alias?: string | undefined;
+  /**
    * Native context capacity before server policy, in tokens.
    */
   model_context_length?: number | undefined;

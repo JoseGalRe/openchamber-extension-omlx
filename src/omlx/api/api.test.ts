@@ -29,10 +29,39 @@ it('allows only the public probe without a key and rejects unsafe model paramete
   expect(await api.default.loadModel('alpha')).toBe('missing-key');
 
   for (const id of ['..', 'a/b', 'a?key=1', 'a%2Fb', 'a'.repeat(513)]) {
+    const before = { alias: null, defaultModel: null, id, loaded: false, pinned: false, ttl: null };
+
+    expect(await api.admin.updatePolicy({ after: { ...before, pinned: true }, before })).toBe('rejected');
+    expect(await api.admin.replaceSettings(id, 'reset')).toBe('rejected');
     expect(await api.default.unloadModel(id)).toBe('rejected');
   }
 
   expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it('fails closed on incomplete profile reads and never sends malformed writes', async () => {
+  const api = createApi(connection, new AbortController().signal);
+  const fetchMock = vi.spyOn(globalThis, 'fetch');
+  const edit = { action: 'delete', name: 'unsafe/path', revision: 'a'.repeat(64), scope: 'template' } as const;
+
+  const before = { alias: null, defaultModel: null, id: 'alpha', loaded: false, pinned: false, ttl: null };
+  const tuning = { block: null, draft: 'hidden', enabled: true, group: 64, quant: 4, verify: null } as const;
+
+  expect(await api.admin.updateAcceleration({ before, tuning }, new Map())).toBe('rejected');
+  expect(await api.admin.updateProfile('alpha', edit)).toBe('rejected');
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fetchMock.mockResolvedValueOnce(Response.json({ profiles: [] }))
+    .mockResolvedValueOnce(Response.json({}, { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ universal: [] }));
+
+  expect(await api.admin.listProfiles('alpha')).toEqual({ error: 'forbidden', value: null });
+
+  fetchMock.mockResolvedValueOnce(Response.json({ profiles: [] }))
+    .mockResolvedValueOnce(Response.json({ templates: [] }))
+    .mockResolvedValueOnce(Response.json({}));
+
+  expect(await api.admin.listProfiles('alpha')).toEqual({ error: 'invalid-data', value: null });
 });
 
 it('reads only the fields required by each status consumer', async () => {

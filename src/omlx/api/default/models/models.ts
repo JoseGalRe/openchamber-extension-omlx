@@ -35,6 +35,7 @@ export const listModelsStatus: GetEndpoint<ModelInventory> = {
       loaded: boolean(),
       max_context_window: withFallback(optional(contextSize), undefined),
       max_tokens: withFallback(optional(contextSize), undefined),
+      model_alias: optional(modelId),
       model_context_length: withFallback(optional(contextSize), undefined),
       pinned: boolean(),
       reasoning_levels: withFallback(optional(reasoningLevels), undefined),

@@ -3,12 +3,14 @@ import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { deflateSync } from 'node:zlib';
 
 import { afterEach, assert, beforeEach, expect, it, vi } from 'vite-plus/test';
 
 import { activity } from 'omlx/activity/activity.ts';
 import { chatVariants } from 'omlx/chat/chat.ts';
 import { snapshot } from 'omlx/models/models.ts';
+import { policy } from 'omlx/policy/policy.ts';
 import { serverList } from 'omlx/servers/servers.ts';
 import { usage } from 'omlx/usage/usage.ts';
 import { fakeOmlx } from 'tests/fixtures/fake-omlx/fake-omlx.ts';
@@ -31,7 +33,8 @@ async function configure(options: Record<string, unknown> = {}) {
 }
 
 function request(path: string, body?: unknown) {
-  const prefix = ['/activity', '/chat', '/commands', '/probe', '/snapshot', '/usage/today'].includes(path) ? `/servers/1/${revision}` : '';
+  const scoped = ['/activity', '/chat', '/commands', '/policy', '/probe', '/snapshot', '/usage/today'];
+  const prefix = scoped.includes(path) ? `/servers/1/${revision}` : '';
 
   return fetch(url + prefix + path, {
     headers: { authorization: 'Bearer service-token' },
@@ -130,14 +133,599 @@ it('reports local corruption without exposing database details or credentials', 
   expect(await json('/commands', {})).toEqual({ error: 'unknown' });
 });
 
-it.each(['/activity', '/snapshot', '/snapshot during load', '/usage/today'])(
+it('applies only reviewed server settings and keeps the canonical chat entry after an alias change', async () => {
+  const { state } = upstream;
+
+  const before = policy.parse(await json('/policy', { id: 'beta' }));
+  const after = { ...before, alias: 'vision', defaultModel: 'beta', ttl: 90 };
+
+  expect(before).toEqual({ alias: null, defaultModel: 'alpha', id: 'beta', loaded: false, pinned: false, ttl: null });
+  state.lost = true;
+  expect(await json('/policy', { after, before })).toEqual(after);
+  expect(state.writes).toEqual(['/admin/api/models/beta/settings']);
+
+  const view = await inspect();
+
+  expect(view.models).toContainEqual(expect.objectContaining({ chat: true, id: 'beta', loaded: false }));
+  expect(await json('/policy', { after, before })).toEqual({ error: 'stale' });
+  state.lost = false;
+
+  const reset = { ...before, defaultModel: null };
+
+  expect(await json('/policy', { after: reset, before: after })).toEqual(reset);
+  expect(state.writes).toHaveLength(2);
+  expect(state.chats).toEqual([]);
+});
+
+it('verifies generation, detects stale limits and restores inherited values without unloading or probing', async () => {
+  const { state } = upstream;
+  const [item] = state.models;
+
+  assert.isDefined(item);
+  item.model_context_length = 65_536;
+
+  const initial = await inspect();
+
+  expect(initial.models[0]?.context).toBe(32_768);
+
+  const before = policy.parse(await json('/policy', { id: item.id }));
+
+  const generation = {
+    context: 16_384,
+    max_tokens: 2048,
+    min_p: 0.05,
+    presence_penalty: -0.1,
+    repetition_penalty: 1.1,
+    temperature: 0,
+    top_k: 40,
+    top_p: 1,
+  };
+
+  const after = { ...before, generation };
+
+  expect(before.nativeContext).toBe(65_536);
+
+  state.lost = true;
+
+  expect(await json('/policy', { after, before })).toEqual(after);
+  expect(await json('/policy', { after, before })).toEqual({ error: 'stale' });
+
+  expect(await request('/chat', {
+    id: item.id,
+    parameters: { context: 32_768 },
+    revision: 0,
+    visible: true,
+  })).toHaveProperty('status', 409);
+
+  const view = await inspect();
+
+  expect(view.models[0]).toMatchObject({ context: 16_384, loaded: true, output: 2048 });
+
+  state.lost = false;
+
+  expect(await json('/policy', { after: before, before: after })).toEqual(before);
+  expect(state.writes).toEqual(['/admin/api/models/alpha/settings', '/admin/api/models/alpha/settings']);
+  expect(state.chats).toEqual([]);
+});
+
+it('previews recipes without writing and rechecks the reviewed change, activity and version before one POST', async () => {
+  const { state } = upstream;
+  const id = 'alpha';
+  const before = policy.parse(await json('/policy', { id }));
+  const generation = { max_tokens: 1024, temperature: 0 };
+  const source = { recipe: `omlx-recipe:1:${deflateSync(JSON.stringify(generation)).toString('base64url')}` };
+  const preview = { id, original: before, source };
+  const after = policy.parse(await json('/policy', preview));
+  const change = { after, before, source };
+
+  expect(after).toEqual({ ...before, generation });
+  expect(await json('/policy', { ...preview, id: 'beta' })).toEqual({ error: 'rejected' });
+  expect(await json('/policy', { ...preview, source: { recipe: 'invalid' } })).toEqual({ error: 'invalid-recipe' });
+  expect(await json('/policy', { ...change, after: before })).toEqual({ error: 'stale' });
+
+  state.version = '0.8.7';
+
+  expect(await json('/policy', change)).toEqual({ error: 'unsafe-replacement' });
+
+  state.version = '0.8.8';
+  state.benchmark = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+
+  state.benchmark = false;
+
+  expect(state.writes).toEqual([]);
+
+  state.lost = true;
+
+  expect(await json('/policy', change)).toEqual(after);
+  expect(await json('/policy', change)).toEqual({ error: 'stale' });
+  expect(state.writes).toEqual(['/admin/api/models/alpha/settings/recipe']);
+
+  const view = await inspect();
+
+  expect(view.models[0]).toMatchObject({ loaded: true, output: 1024 });
+  expect(state.chats).toEqual([]);
+});
+
+it('reports an uncertain recipe result when the server retains a different value', async () => {
+  const { state } = upstream;
+
+  state.metadata = { temperature: 0.4 };
+
+  const before = policy.parse(await json('/policy', { id: 'alpha' }));
+  const generation = { temperature: 0.8 };
+  const source = { recipe: `omlx-recipe:1:${deflateSync(JSON.stringify(generation)).toString('base64url')}` };
+  const after = { ...before, generation };
+
+  expect(await json('/policy', { after, before, source })).toEqual({ error: 'unknown' });
+  expect(state.writes).toHaveLength(1);
+});
+
+it('checks recommendations again before resetting the model and verifies identity changes', async () => {
+  const { state } = upstream;
+  const [item] = state.models;
+
+  assert.isDefined(item);
+  item.model_alias = 'studio';
+  item.pinned = true;
+  item.ttl_seconds = 60;
+
+  const id = item.id;
+  const before = policy.parse(await json('/policy', { id }));
+  const preview = { id, original: before, source: 'reset' };
+  const after = policy.parse(await json('/policy', preview));
+  const change = { after, before, source: 'reset' };
+
+  expect(after).toEqual({
+    ...before,
+    alias: null,
+    defaultModel: null,
+    generation: { temperature: 0.7 },
+    pinned: false,
+    ttl: null,
+  });
+
+  state.recommendations.temperature = 0.2;
+
+  expect(await json('/policy', change)).toEqual({ error: 'stale' });
+
+  state.recommendations.temperature = 0.7;
+  state.adminDenied = true;
+
+  expect(await json('/policy', preview)).toEqual({ error: 'forbidden' });
+
+  state.adminDenied = false;
+  state.metadata = { description: 'private' };
+
+  expect(await json('/policy', change)).toEqual({ error: 'unsafe-replacement' });
+
+  state.metadata = { dflash_enabled: true };
+
+  expect(await json('/policy', preview)).toEqual({ error: 'unsafe-replacement' });
+
+  state.metadata = { dflash_enabled: false, turboquant_kv_scheme: 'turboquant' };
+
+  expect(state.writes).toEqual([]);
+
+  state.denyWrites = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'forbidden' });
+
+  state.denyWrites = false;
+
+  expect(await json('/policy', change)).toEqual(after);
+  expect(state.writes).toEqual(['/admin/api/models/alpha/settings/reset', '/admin/api/models/alpha/settings/reset']);
+  expect(await json('/policy', { ...preview, original: after })).toEqual({ error: 'unchanged' });
+  expect(state.chats).toEqual([]);
+});
+
+it('preserves a runtime fallback default that oMLX did not persist', async () => {
+  const { state } = upstream;
+
+  state.metadata = { is_default: false };
+
+  const id = 'alpha';
+  const before = policy.parse(await json('/policy', { id }));
+  const after = policy.parse(await json('/policy', { id, original: before, source: 'reset' }));
+
+  expect(after.defaultModel).toBe(id);
+  expect(await json('/policy', { after, before, source: 'reset' })).toEqual(after);
+  expect(state.writes).toEqual(['/admin/api/models/alpha/settings/reset']);
+});
+
+it('checks reasoning support again and verifies tool and reasoning defaults without replaying a lost reply', async () => {
+  const { state } = upstream;
+  const [item] = state.models;
+
+  assert.isDefined(item);
+  item.thinking_default = false;
+  item.preserve_thinking_default = true;
+
+  const before = policy.parse(await json('/policy', { id: item.id }));
+  const reasoning = { budget: 1536, cache: false, enabled: true, history: true, limited: true, tools: 4096 };
+  const after = { ...before, reasoning };
+
+  expect(before).toMatchObject({ canPreserve: true, thinkingDefault: false });
+
+  item.preserve_thinking_default = false;
+
+  expect(await json('/policy', { after, before })).toEqual({ error: 'stale' });
+  expect(state.writes).toEqual([]);
+
+  item.preserve_thinking_default = true;
+  state.lost = true;
+
+  expect(await json('/policy', { after, before })).toEqual(after);
+  expect(await json('/policy', { after, before })).toEqual({ error: 'stale' });
+
+  state.lost = false;
+
+  const profiles = policy.parse(await json('/policy', { id: item.id, profiles: true }));
+
+  expect(profiles.library?.restricted).toBe(true);
+  expect(await json('/policy', { after: before, before: after })).toEqual(before);
+  expect(state.writes).toEqual(['/admin/api/models/alpha/settings', '/admin/api/models/alpha/settings']);
+  expect(item.loaded).toBe(true);
+  expect(state.chats).toEqual([]);
+});
+
+it('accepts profile deselection only after reading back the reviewed override', async () => {
+  const id = 'alpha';
+  const catalog = policy.parse(await json('/policy', { id, profiles: true }));
+
+  assert.isDefined(catalog.library);
+
+  const edit = { action: 'apply', name: 'code', revision: catalog.library.revision, scope: 'profile' };
+
+  expect(await json('/policy', { edit, id })).toMatchObject({ active: 'code' });
+
+  const before = policy.parse(await json('/policy', { id }));
+  const after = { ...before, generation: { temperature: 0.5 } };
+
+  expect(before.generation?.temperature).toBe(0);
+  expect(await json('/policy', { after, before })).toEqual({ ...after, active: undefined });
+});
+
+async function prepareAcceleration() {
+  const { state } = upstream;
+  const [target, , helper] = state.models;
+
+  assert.isDefined(target);
+  assert.isDefined(helper);
+  target.dflash_compatible = true;
+  helper.is_dflash_draft = true;
+  helper.model_path = '/private/hidden';
+
+  const before = policy.parse(await json('/policy', { id: target.id }));
+
+  assert.isDefined(before.acceleration);
+  expect(before.acceleration.choices).toEqual(['hidden']);
+  expect(JSON.stringify(before)).not.toContain('/private');
+
+  const tuning = { ...before.acceleration.tuning, draft: helper.id, enabled: true, verify: 'adaptive' } as const;
+
+  return { before, helper, state, target, tuning };
+}
+
+it('resolves a hidden draft again, checks activity, and reconciles a lost unload response without replay', async () => {
+  const { before, helper, state, tuning } = await prepareAcceleration();
+
+  const change = { before, tuning };
+
+  expect(await json('/policy', { before, tuning: { ...tuning, draft: '/private/other' } })).toEqual({ error: 'rejected' });
+  expect(await json('/policy', { before, tuning: { ...tuning, draft: 'beta' } })).toEqual({ error: 'rejected' });
+
+  helper.model_path = '/private/moved';
+
+  expect(await json('/policy', change)).toEqual({ error: 'stale' });
+
+  helper.model_path = '/private/hidden';
+  state.waiting = 1;
+
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+
+  state.waiting = 0;
+  state.benchmark = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+
+  state.benchmark = false;
+  state.denyWrites = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'forbidden' });
+
+  state.denyWrites = false;
+  state.lost = true;
+
+  const result = policy.parse(await json('/policy', change));
+
+  expect(result.loaded).toBe(false);
+  expect(result.acceleration?.tuning).toEqual(tuning);
+  expect(JSON.stringify(result)).not.toContain('/private');
+  expect(await json('/policy', change)).toEqual({ error: 'stale' });
+  expect(state.writes).toEqual(['/admin/api/models/alpha/settings', '/admin/api/models/alpha/settings']);
+  expect(state.chats).toEqual([]);
+
+  state.lost = false;
+
+  const reset = { ...tuning, draft: null, enabled: false, verify: null };
+
+  expect(await json('/policy', { before: result, tuning: reset })).toMatchObject({
+    acceleration: { tuning: reset },
+    loaded: false,
+  });
+});
+
+it('requires a completed reload and checks draft failures on pinned engines', async () => {
+  const { state, target, tuning } = await prepareAcceleration();
+
+  target.pinned = true;
+
+  const before = policy.parse(await json('/policy', { id: target.id }));
+  const saved = policy.parse(await json('/policy', { before, tuning }));
+
+  expect(saved.loaded).toBe(true);
+  expect(saved.acceleration?.tuning).toEqual(tuning);
+
+  state.deferred = true;
+
+  expect(await json('/policy', { before: saved, tuning: { ...tuning, quant: 8 } })).toEqual({ error: 'unknown' });
+
+  state.deferred = false;
+
+  const current = policy.parse(await json('/policy', { id: target.id }));
+
+  state.lost = true;
+  expect(await json('/policy', { before: current, tuning })).toEqual({ error: 'unknown' });
+  expect(state.writes).toHaveLength(3);
+
+  state.lost = false;
+  target.drafter_error = 'Failed to load /private/hidden';
+
+  const failed = policy.parse(await json('/policy', { id: target.id }));
+
+  expect(failed.acceleration?.failed).toBe(true);
+  expect(JSON.stringify(failed)).not.toContain('/private');
+  expect(await json('/policy', { before: failed, tuning: { ...tuning, quant: 8 } })).toEqual({ error: 'unknown' });
+});
+
+it('rechecks the snapshot revision and verifies a generation profile without loading or probing', async () => {
+  const { state } = upstream;
+  const input = { id: 'alpha', profiles: true };
+  const before = policy.parse(await json('/policy', input));
+
+  assert.isDefined(before.library);
+  expect(before.library.restricted).toBe(false);
+  expect(before.library.profile).toMatchObject([{ name: 'code', settings: { temperature: 0 } }]);
+
+  const edit = { action: 'apply', name: 'code', revision: before.library.revision, scope: 'profile' };
+  const change = { edit, id: 'alpha' };
+
+  state.active = 1;
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+  state.active = 0;
+
+  expect(await json('/policy', change)).toMatchObject({
+    active: 'code',
+    library: { sampling: { temperature: 0 } },
+    loaded: true,
+  });
+
+  expect(await json('/policy', change)).toEqual({ error: 'stale' });
+  expect(await json('/policy', { ...input, id: 'beta' })).toEqual({ error: 'rejected' });
+  expect(state.writes).toEqual(['/admin/api/models/alpha/profiles/code/apply']);
+  expect(state.chats).toEqual([]);
+});
+
+it('refuses a model that has disappeared from the public catalog before the write', async () => {
+  const before = policy.parse(await json('/policy', { id: 'alpha' }));
+  const original = fetch;
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => String(input) === `${upstream.origin}/v1/models`
+    ? Promise.resolve(Response.json({ data: [] }))
+    : original(input, init));
+
+  expect(await json('/policy', { after: { ...before, pinned: true }, before })).toEqual({ error: 'stale' });
+  expect(upstream.state.writes).toEqual([]);
+});
+
+it('hides and restores an alias without losing the local preferences or republishing an outdated inventory', async () => {
+  const { state } = upstream;
+  const id = 'beta';
+  const model = state.models[1];
+
+  assert.isDefined(model);
+  model.model_alias = 'vision';
+  model.loaded = true;
+
+  await inspect();
+
+  const edit = { id, parameters: { temperature: 0 }, revision: 0, visible: false };
+  const saved = await json('/chat', edit);
+  const before = policy.parse(await json('/policy', { id }));
+  const change = { after: { ...before, hidden: true }, before };
+  const original = fetch;
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+
+  let shouldHold = true;
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const result = await original(input, init);
+
+    if (shouldHold && String(input) === `${upstream.origin}/v1/models/status`) {
+      shouldHold = false;
+      started.resolve();
+      await resume.promise;
+    }
+
+    return result;
+  });
+
+  const pending = request('/snapshot');
+
+  try {
+    await started.promise;
+    state.lost = true;
+    expect(await json('/policy', change)).toEqual(change.after);
+  } finally {
+    resume.resolve();
+  }
+
+  expect(await pending).toHaveProperty('status', 409);
+  expect(await json('/policy', change)).toEqual({ error: 'stale' });
+  expect(await request('/chat', { ...edit, revision: 1 })).toHaveProperty('status', 409);
+
+  const hidden = await inspect();
+
+  expect(hidden.models.find((item) => item.id === id)).toMatchObject({
+    actionable: false,
+    chat: false,
+    hidden: 'restorable',
+    loaded: true,
+  });
+
+  state.lost = false;
+  expect(await json('/policy', { after: before, before: change.after })).toEqual(before);
+
+  const restored = await inspect();
+
+  expect(restored.models.find((item) => item.id === id)).toMatchObject({ chat: true, loaded: true, settings: saved });
+  expect(state.writes).toEqual(['/admin/api/models/beta/settings', '/admin/api/models/beta/settings']);
+  expect(state.chats).toEqual([]);
+});
+
+it('reports an uncertain hide if inventory verification fails without repeating the write', async () => {
+  const before = policy.parse(await json('/policy', { id: 'beta' }));
+  const original = fetch;
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    return String(input) === `${upstream.origin}/health` && upstream.state.writes.length > 0 ? Promise.resolve(Response.json({}, { status: 500 })) : original(input, init);
+  });
+
+  expect(await json('/policy', { after: { ...before, hidden: true }, before })).toEqual({ error: 'unknown' });
+  expect(await json('/policy', { id: 'beta' })).toMatchObject({ hidden: true });
+  expect(upstream.state.writes).toEqual(['/admin/api/models/beta/settings']);
+});
+
+it('refuses to restore helpers or write profiles while a model is hidden', async () => {
+  const { state } = upstream;
+  const item = state.models[2];
+  const id = 'hidden';
+  const before = policy.parse(await json('/policy', { id }));
+
+  assert.isDefined(item);
+  expect(before.hidden).toBe(true);
+  expect(await json('/policy', { id, profiles: true })).toEqual({ error: 'stale' });
+  item.is_helper = true;
+  expect(await json('/policy', { after: { ...before, hidden: undefined }, before })).toEqual({ error: 'stale' });
+
+  const view = await inspect();
+
+  expect(view.models.find((entry) => entry.id === id)?.hidden).toBe('restricted');
+  expect(state.writes).toEqual([]);
+});
+
+it('blocks invalid, unauthorized, obsolete or busy model edits before any PUT', async () => {
+  const { state } = upstream;
+
+  const before = policy.parse(await json('/policy', { id: 'alpha' }));
+  const change = { after: { ...before, pinned: true }, before };
+
+  expect(await json('/policy', { id: '../unsafe' })).toEqual({ error: 'rejected' });
+  expect(await json('/policy', { id: 'hidden' })).toMatchObject({ hidden: true });
+  expect(await json('/policy', { id: 'embed' })).toEqual({ error: 'stale' });
+  expect(await json('/policy', { id: 'missing' })).toEqual({ error: 'stale' });
+
+  state.adminDenied = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'forbidden' });
+
+  state.adminDenied = false;
+  state.loading = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'loading' });
+
+  state.loading = false;
+  state.malformed = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'invalid-data' });
+
+  state.malformed = false;
+  state.benchmark = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+
+  state.benchmark = false;
+  state.waiting = 1;
+
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+
+  state.waiting = 0;
+
+  const [first, second] = state.models;
+
+  assert.isDefined(first);
+  assert.isDefined(second);
+
+  second.is_loading = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+
+  first.is_loading = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'busy' });
+  expect(state.writes).toEqual([]);
+});
+
+it('serializes server edits with model operations and reports rejection or unverifiable residency', async () => {
+  const { state } = upstream;
+
+  const before = policy.parse(await json('/policy', { id: 'alpha' }));
+  const change = { after: { ...before, pinned: true }, before };
+  const gate = Promise.withResolvers<void>();
+
+  state.denyWrites = true;
+
+  expect(await json('/policy', change)).toEqual({ error: 'forbidden' });
+
+  state.denyWrites = false;
+  state.block = gate.promise;
+
+  const pending = json('/policy', change);
+
+  try {
+    await vi.waitUntil(() => state.writes.length === 2);
+
+    expect(await json('/policy', change)).toEqual({ error: 'busy' });
+    expect(await json('/commands', { action: 'load', id: 'beta', origin: upstream.origin })).toEqual({ error: 'busy' });
+    expect(await json('/servers/remove', { id: 1, revision })).toEqual({ error: 'busy' });
+
+    const [first] = state.models;
+
+    assert.isDefined(first);
+    first.loaded = false;
+  } finally {
+    gate.resolve();
+  }
+
+  expect(await pending).toEqual({ error: 'unknown' });
+  expect(state.writes).toHaveLength(2);
+  expect(await json('/policy', { id: 'alpha' })).toMatchObject({ loaded: false, pinned: true });
+});
+
+it.each(['/activity', '/snapshot', '/snapshot during load', '/usage/today', '/policy', '/policy during load'])(
   'discards obsolete reads of %s',
   async (scenario) => {
     const original = fetch;
     const started = Promise.withResolvers<void>();
     const resume = Promise.withResolvers<void>();
-    const path = scenario.endsWith('load') ? '/snapshot' : scenario;
-    const endpoint = path === '/usage/today' ? '/admin/api/usage?range=today&include_details=true' : '/api/status';
+    const path = scenario.replace(' during load', '');
+
+    const endpoint = path === '/policy'
+      ? '/admin/api/models'
+      : (path === '/usage/today' ? '/admin/api/usage?range=today&include_details=true' : '/api/status');
 
     let isFirst = true;
 
@@ -153,7 +741,7 @@ it.each(['/activity', '/snapshot', '/snapshot during load', '/usage/today'])(
       return response;
     });
 
-    const slow = request(path);
+    const slow = request(path, path === '/policy' ? { id: 'alpha' } : undefined);
 
     await started.promise;
 
@@ -637,6 +1225,7 @@ it('isolates concurrent commands and prevents edits or deletion during a pending
     upstream.state.block = gate.promise;
 
     expect(await request('/commands', input)).toHaveProperty('status', 202);
+    expect(await json('/policy', { id: 'alpha' })).toEqual({ error: 'busy' });
     expect(await request('/probe', { id: 'alpha', parameters: {}, revision: 0, visible: true })).toHaveProperty('status', 409);
     expect(await request('/servers/remove', { id: 1, revision })).toHaveProperty('status', 409);
     expect(await request('/servers/save', { ...config, target: { id: 1, revision } })).toHaveProperty('status', 409);

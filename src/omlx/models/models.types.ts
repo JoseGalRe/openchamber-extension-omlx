@@ -20,6 +20,10 @@ export type Model = ChatModel & {
    */
   chat: boolean;
   /**
+   * Hidden by oMLX, with recovery subject to a fresh administrative check.
+   */
+  hidden?: 'restorable' | 'restricted' | undefined;
+  /**
    * Whether the model is resident.
    */
   loaded: boolean;

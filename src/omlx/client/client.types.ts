@@ -1,5 +1,6 @@
 import type { Activity } from '../activity/activity.types.ts';
 import type { Command, Problem, Snapshot } from '../models/models.types.ts';
+import type { Policy, PolicyRequest } from '../policy/policy.types.ts';
 import type { Period, Usage } from '../usage/usage.types.ts';
 
 /**
@@ -23,6 +24,16 @@ export type Result<T> = {
    * Failed requests expose no upstream payload.
    */
   value: null;
+};
+
+/**
+ * Internal settings read, including whether a reset would clear the server default.
+ */
+export type PolicyRead = Result<Policy> & {
+  /**
+   * Explicit persisted selection; absent for a runtime fallback or a failed read.
+   */
+  storedDefault?: boolean | undefined;
 };
 
 /**
@@ -57,6 +68,16 @@ export type Client = {
    * @returns Normalized server and model status.
    */
   inspect: () => Promise<Result<Snapshot>>;
+  /**
+   * Inspect a model or apply a reviewed change after checking eligibility.
+   *
+   * @param input Model identity or expected and desired states.
+   *
+   * @example await client.policy({ id: 'alpha' })
+   *
+   * @returns Fresh settings or a safe failure.
+   */
+  policy: (input: PolicyRequest) => Promise<Result<Policy>>;
   /**
    * Read aggregate usage from the administrative history.
    *
