@@ -41,7 +41,10 @@ plugin reads that catalog and sends chat requests directly to the selected oMLX 
 4. Open the **oMLX** panel and save your first server in **Settings**.
 
 For a manual install, use the [release ZIP](https://github.com/JoseGalRe/openchamber-extension-omlx/releases/latest),
-its URL, a local build (`pnpm run zip`) or the unpacked npm package `@josegalre/openchamber-extension-omlx`.
+its URL, a local build (`pnpm run zip`) or an unpacked npm package. Starting with 0.5.0,
+[`openchamber-extension-omlx`](https://www.npmjs.com/package/openchamber-extension-omlx) and
+[`@josegalre/openchamber-extension-omlx`](https://www.npmjs.com/package/@josegalre/openchamber-extension-omlx)
+contain the same extension. Install either one. Both use the `omlx` extension ID.
 ZIP and folder installs need manual updates. Replace the existing extension to preserve its data.
 See the [changelog](CHANGELOG.md) for release notes.
 

@@ -5,7 +5,8 @@ import { parseManifestJson } from '@openchamber/sdk/schemas';
 import { unzipSync } from 'fflate';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { assetName } from '#root/scripts/release/metadata/metadata.ts';
+import packageJson from '#root/package.json' with { type: 'json' };
+import { assetName, unscopedName } from '#root/scripts/release/metadata/metadata.ts';
 
 import { limitViolations, readPackage, ZIP_LIMITS } from '../archive/archive.ts';
 
@@ -175,6 +176,12 @@ describe.skipIf(!existsSync(zipPath))('the extension ZIP', () => {
 
     expect(text(changelog)).toBe(readFileSync('CHANGELOG.md', 'utf8'));
     expect(JSON.parse(text('package.json'))).toMatchObject({ files: expect.arrayContaining([changelog]) });
+  });
+
+  it('keeps the same OpenChamber identity and contributions under both npm names', () => {
+    const secondary = { ...packageJson, name: unscopedName(name) };
+
+    expect(parseManifestJson(JSON.stringify(secondary))).toStrictEqual(parseManifestJson(text('package.json')));
   });
 
   it('declares the oMLX frames, service and provider plugin', () => {
