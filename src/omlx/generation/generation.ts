@@ -27,7 +27,14 @@ export const FIELDS = {
   xtc_threshold: [0, 1, 0.01, 'threshold'],
 } as const;
 
-function numeric(key: NumericField) {
+/**
+ * Validate an optional numeric override using the editor bounds.
+ *
+ * @param key Parameter whose range and step determine the validator.
+ *
+ * @returns A validator that preserves zero and rejects invalid overrides.
+ */
+export function numeric(key: NumericField): z.ZodMiniType<number | undefined> {
   const [min, max, step] = FIELDS[key];
 
   return z.optional((step === 1 ? z.int() : z.number()).check(z.gte(min), z.lte(max)));
