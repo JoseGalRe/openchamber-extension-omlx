@@ -5,7 +5,7 @@ import type { Command, Model, Snapshot } from 'omlx/models/models.types.ts';
 /**
  * Inventory, activity and model controls.
  */
-export type ModelsProps = Pick<ChatProps, 'configure' | 'server'> & {
+export type ModelsProps = Pick<ChatProps, 'configure' | 'policy' | 'server'> & {
   /**
    * Block editing while the catalog is incomplete or a write is pending.
    */

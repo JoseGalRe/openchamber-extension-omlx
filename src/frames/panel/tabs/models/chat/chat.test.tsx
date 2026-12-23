@@ -19,7 +19,7 @@ it('edits chat defaults independently, preserving zero and unsaved drafts across
   const button = (name: string) => getByRole(view.root, 'button', name);
 
   expect(queryAllByRole(view.root, 'tab', 'Chat')).toHaveLength(0);
-  button('Configure chat for alpha').click();
+  button('Configure model alpha').click();
 
   await flush();
 
@@ -55,7 +55,7 @@ it('edits chat defaults independently, preserving zero and unsaved drafts across
 
   expect(queryAllByRole(view.root, 'dialog')).toHaveLength(0);
   expect(view.root.textContent).toContain('Draft');
-  button('Configure chat for beta').click();
+  button('Configure model beta').click();
 
   await flush();
 
@@ -74,7 +74,7 @@ it('edits chat defaults independently, preserving zero and unsaved drafts across
 
   await flush();
 
-  button('Configure chat for alpha').click();
+  button('Configure model alpha').click();
 
   await flush();
 
@@ -144,7 +144,7 @@ it('blocks diagnostics while loading or generating but allows local edits', asyn
   const button = (name: string) => getByRole(view.root, 'button', name);
 
   for (const id of ['alpha', 'beta']) {
-    button(`Configure chat for ${id}`).click();
+    button(`Configure model ${id}`).click();
 
     await flush();
 
@@ -167,7 +167,7 @@ it('confirms tool probes, localizes pending results and rejects mismatched repli
 
   await flush();
 
-  getByRole(view.root, 'button', 'Configure chat for alpha').click();
+  getByRole(view.root, 'button', 'Configure model alpha').click();
 
   await flush();
 
@@ -247,7 +247,7 @@ it('keeps a dirty draft when refresh and save race, and requires discarding a co
 
   await flush();
 
-  getByRole(view.root, 'button', 'Configure chat for alpha').click();
+  getByRole(view.root, 'button', 'Configure model alpha').click();
 
   await flush();
 
@@ -285,7 +285,7 @@ it('ignores a late settings response after the panel closes', async () => {
 
   await flush();
 
-  getByRole(view.root, 'button', 'Configure chat for alpha').click();
+  getByRole(view.root, 'button', 'Configure model alpha').click();
 
   await flush();
 
@@ -314,9 +314,9 @@ it('only offers chat settings for eligible models, including those hidden locall
 
   await flush();
 
-  expect(queryAllByRole(view.root, 'button', 'Configure chat for embed')).toHaveLength(0);
+  expect(queryAllByRole(view.root, 'button', 'Configure model embed')).toHaveLength(0);
   expect(view.root.textContent).toContain('Hidden in OpenCode');
-  getByRole(view.root, 'button', 'Configure chat for alpha').click();
+  getByRole(view.root, 'button', 'Configure model alpha').click();
 
   await flush();
 
@@ -337,7 +337,7 @@ it('limits the local window to the server and the output to the local window, sh
 
   const button = (name: string) => getByRole(view.root, 'button', name);
 
-  button('Configure chat for alpha').click();
+  button('Configure model alpha').click();
 
   await flush();
 

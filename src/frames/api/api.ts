@@ -3,6 +3,7 @@ import * as z from 'zod/mini';
 import { activity } from 'omlx/activity/activity.ts';
 import { chatSettings } from 'omlx/generation/generation.ts';
 import { job, problems, snapshot } from 'omlx/models/models.ts';
+import { policy } from 'omlx/policy/policy.ts';
 import { serverList } from 'omlx/servers/servers.ts';
 import { usage } from 'omlx/usage/usage.ts';
 
@@ -70,6 +71,13 @@ export function createApi(host: ServiceHost): Api {
     },
     list: () => {
       return call({ method: 'GET', path: '/servers' }, serverList);
+    },
+    policy: ({ id, revision }, input) => {
+      return call({
+        body: JSON.stringify(input),
+        method: 'POST',
+        path: `/servers/${id}/${revision}/policy`,
+      }, policy);
     },
     remove: (target: ServerRef) => {
       return call({ body: JSON.stringify(target), method: 'POST', path: '/servers/remove' }, saved);

@@ -169,6 +169,43 @@ function modelActions(root: ParentNode) {
     .filter((label) => label?.startsWith('Load ') || label?.startsWith('Unload '));
 }
 
+it('filters before pagination and keeps hidden helpers read-only', async () => {
+  const { root, snapshot } = setup();
+  const [first] = snapshot.models;
+
+  assert.isDefined(first);
+
+  snapshot.models = [
+    ...Array.from({ length: 6 }, (_, index) => ({ ...first, id: `model-${index}` })),
+    { ...first, actionable: false, chat: false, hidden: 'restricted', id: 'draft' },
+  ];
+
+  await flush();
+
+  getByRole(root, 'button', 'Next').click();
+
+  await flush();
+
+  getByRole(root, 'button', 'Load model-5').click();
+
+  await flush();
+
+  getByRole(root, 'tab', 'Hidden · 1').click();
+
+  await flush();
+
+  expect(root.textContent).toContain('Hidden in oMLX · Read only');
+  expect(queryAllByRole(root, 'button', 'Configure model draft')).toHaveLength(0);
+  expect(queryAllByRole(root, 'button', 'Next')).toHaveLength(0);
+  expect(getByRole(root, 'button', 'Load draft')).toHaveProperty('disabled', true);
+  getByRole(root, 'tab', 'Visible · 6').click();
+
+  await flush();
+
+  expect(getByRole(root, 'button', 'Load model-0')).toHaveProperty('disabled', false);
+  expect(queryAllByRole(root, 'button', 'Load')).toHaveLength(0);
+});
+
 it('pages the ordered inventory locally in groups of five and clears off-page confirmations', async () => {
   const view = setup();
   const first = view.snapshot.models[0];

@@ -6,6 +6,7 @@ import { ConfirmRow } from 'frames/components/confirm-row/confirm-row.tsx';
 import { IconButton } from 'frames/components/icon-button/icon-button.tsx';
 import { Memory } from 'frames/components/memory/memory.tsx';
 import { Section } from 'frames/components/section/section.tsx';
+import { Tabs } from 'frames/components/tabs/tabs.tsx';
 import { Locale } from 'frames/locale/locale.ts';
 import { canChange } from 'omlx/models/models.ts';
 
@@ -17,6 +18,8 @@ import type { Model } from 'omlx/models/models.types.ts';
 import type { JSX } from '@solidjs/web';
 
 const PAGE_SIZE = 5;
+
+const canConfigure = (item: Model) => item.chat || item.hidden === 'restorable';
 
 /**
  * Shows server throughput, a unified inventory and inline model confirmations.
@@ -39,7 +42,7 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
   };
 
   const editingModel = createMemo(() => {
-    return props.view.models.find((item) => item.chat && key(item) === editing());
+    return props.view.models.find((item) => canConfigure(item) && key(item) === editing());
   });
 
   function updateDraft(id: string, draft: ChatEdit | undefined) {
@@ -82,6 +85,9 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
   });
 
   const isLoaded = (item: Model) => resident()?.has(item.id) ?? item.loaded;
+  const hiddenCount = createMemo(() => props.view.models.filter((model) => model.hidden).length);
+  const [filter, setFilter] = createSignal('visible');
+  const isHidden = () => filter() === 'hidden' && hiddenCount() > 0;
 
   const inventory = createMemo(() => {
     const active: Model[] = [];
@@ -91,6 +97,10 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
     const disk: Model[] = [];
 
     for (const item of props.view.models) {
+      if (Boolean(item.hidden) !== isHidden()) {
+        continue;
+      }
+
       if (!isLoaded(item)) {
         disk.push(item);
       } else if (running().has(item.id)) {
@@ -104,7 +114,7 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
   });
 
   const count = () => t('models.in-memory', { loaded: resident()?.size ?? props.view.loaded, total: props.view.total });
-  const pages = createMemo(() => Math.max(1, Math.ceil(props.view.models.length / PAGE_SIZE)));
+  const pages = createMemo(() => Math.max(1, Math.ceil(inventory().length / PAGE_SIZE)));
   const [page, setPage] = createSignal<number>((previous = 1) => Math.min(previous, pages()));
 
   const visible = createMemo(() => {
@@ -112,6 +122,12 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
 
     return inventory().slice(start, start + PAGE_SIZE);
   });
+
+  function switchFilter(id: string) {
+    setChoice(null);
+    setFilter(id);
+    setPage(1);
+  }
 
   // An external load must never turn a pending load confirmation into an unload.
   const confirmation = createMemo(() => {
@@ -155,6 +171,10 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
         return t('models.loading');
       }
 
+      if (row.item.hidden) {
+        return t(row.item.hidden === 'restorable' ? 'models.hidden' : 'models.hidden-restricted');
+      }
+
       if (row.item.pinned) {
         return t('models.pinned');
       }
@@ -196,7 +216,7 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
           </div>
 
           <div class="row-start">
-            <Show when={row.item.chat}>
+            <Show when={canConfigure(row.item)}>
               <span class="model-settings" data-custom={String(isCustom() || hasDraft())}>
                 <IconButton
                   disabled={props.busy}
@@ -268,6 +288,19 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
       <DetailNotice error={props.sample?.detailError ?? null} />
 
       <Section action={<span class="num muted">{count()}</span>} id="models.inventory" summary={count()} title={t('common.models')}>
+        <Show when={hiddenCount() > 0}>
+          <div class="model-scope inventory-filter">
+            <Tabs
+              activeId={isHidden() ? 'hidden' : 'visible'}
+              items={[
+                { id: 'visible', label: t('models.visible-count', { count: props.view.models.length - hiddenCount() }) },
+                { id: 'hidden', label: t('models.hidden-count', { count: hiddenCount() }) },
+              ]}
+              onChange={switchFilter}
+            />
+          </div>
+        </Show>
+
         <Show when={pages() > 1}>
           <nav aria-label={t('common.models')} class="row">
             <Button
@@ -301,12 +334,14 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
         {(model) => (
           <ChatDialog
             busy={props.busy}
+            canApply={view().active === 0 && !props.disabled && !model().loading}
             canTest={isLoaded(model()) && !model().loading && view().active === 0 && !props.disabled}
             close={() => setEditing('')}
             configure={props.configure}
             draft={drafts().get(key(model()))}
             loaded={isLoaded(model())}
             model={model()}
+            policy={props.policy}
             server={props.server}
             update={(draft) => updateDraft(key(model()), draft)}
           />

@@ -1,13 +1,17 @@
-import { createMemo, createSignal, For, onSettled, Show, useContext } from 'solid-js';
+import { createMemo, createSignal, For, onSettled, Show, untrack, useContext } from 'solid-js';
 
 import { Button } from 'frames/components/button/button.tsx';
 import { ConfirmRow } from 'frames/components/confirm-row/confirm-row.tsx';
 import { IconButton } from 'frames/components/icon-button/icon-button.tsx';
+import { NumberField } from 'frames/components/number-field/number-field.tsx';
 import { Select } from 'frames/components/select/select.tsx';
+import { Tabs } from 'frames/components/tabs/tabs.tsx';
 import { Toggle } from 'frames/components/toggle/toggle.tsx';
 import { Locale } from 'frames/locale/locale.ts';
 import { chatVariants } from 'omlx/chat/chat.ts';
 import { chatEdit, contextLimit, defaultOutput, FIELDS, isCompatible } from 'omlx/generation/generation.ts';
+
+import { PolicyEditor } from '../policy/policy.tsx';
 
 import type { ChatProps, EditorProps, FieldsProps } from './chat.types.ts';
 import type { ChatEdit, Parameters } from 'omlx/generation/generation.types.ts';
@@ -39,10 +43,6 @@ function Fields(props: FieldsProps) {
           return key === 'max_tokens' ? defaultOutput(max()) : undefined;
         };
 
-        const name = () => t(`chat.${label}`);
-        const value = () => props.draft.parameters[key];
-        const position = () => value() ?? inherited();
-
         function change(next: number | undefined) {
           const parameters = { ...props.draft.parameters, [key]: next };
 
@@ -53,49 +53,19 @@ function Fields(props: FieldsProps) {
           props.update({ ...props.draft, parameters });
         }
 
-        function input(event: InputEvent & { currentTarget: HTMLInputElement }) {
-          const field = event.currentTarget;
-
-          change(field.value || field.validity.badInput ? field.valueAsNumber : undefined);
-        }
-
         return (
-          <div class={value() === undefined ? 'chat-field inherited' : 'chat-field'}>
-            <label for={`chat-${key}`}>{name()}</label>
-
-            <Show when={upper <= 100 || key === 'max_tokens' || key === 'context'}>
-              <input
-                aria-label={t('chat.adjust', { name: name() })}
-                max={max()}
-                min={min}
-                onInput={input}
-                step={step}
-                type="range"
-                value={position()}
-              />
-            </Show>
-
-            <input
-              aria-label={name()}
-              id={`chat-${key}`}
-              max={max()}
-              min={min}
-              onInput={input}
-              placeholder={String(inherited() ?? t('chat.inherit'))}
-              step={step === 1 ? 1 : 'any'}
-              type="number"
-              value={value()}
-            />
-
-            <Button
-              ariaLabel={t('chat.reset', { name: name() })}
-              disabled={value() === undefined || props.busy}
-              label="↶"
-              onClick={() => change(undefined)}
-              size="sm"
-              variant="ghost"
-            />
-          </div>
+          <NumberField
+            disabled={props.busy}
+            id={`chat-${key}`}
+            inherited={inherited()}
+            label={t(`chat.${label}`)}
+            max={max()}
+            min={min}
+            onChange={change}
+            slider={upper <= 100 || key === 'max_tokens' || key === 'context'}
+            step={step}
+            value={props.draft.parameters[key]}
+          />
         );
       }}
     </For>
@@ -206,6 +176,9 @@ export function ChatDialog(props: ChatProps): JSX.Element {
   const [confirm, setConfirm] = createSignal(false);
   const [error, setError] = createSignal<null | Problem>(null);
   const [notice, setNotice] = createSignal<'probe' | 'saved' | 'testing' | null>(null);
+  const isRecovery = untrack(() => Boolean(props.model.hidden));
+  const [scope, setScope] = createSignal(isRecovery ? 'remote' : 'local');
+  const [visited, setVisited] = createSignal(isRecovery);
 
   const base = createMemo(() => saved(props.model));
   const draft = createMemo(() => props.draft ?? base());
@@ -221,9 +194,19 @@ export function ChatDialog(props: ChatProps): JSX.Element {
   onSettled(() => dialog.showModal());
 
   function cancel(event: Event) {
-    if (isWriting) {
+    if (isWriting || props.busy) {
       event.preventDefault();
     }
+  }
+
+  function switchScope(id: string) {
+    if (props.busy) {
+      return;
+    }
+
+    setConfirm(false);
+    setScope(id);
+    setVisited(true);
   }
 
   function clear() {
@@ -289,14 +272,37 @@ export function ChatDialog(props: ChatProps): JSX.Element {
           </div>
         </div>
 
-        <IconButton disabled={props.busy} label={t('chat.close')} onClick={() => dialog.close()}>
+        <IconButton disabled={props.busy} label={t(visited() ? 'policy.close' : 'chat.close')} onClick={() => dialog.close()}>
           <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
             <path d="M6 6l12 12M18 6 6 18" stroke-linecap="round" />
           </svg>
         </IconButton>
       </header>
 
-      <div class="chat-scroll">
+      <div class="model-scope">
+        <Tabs
+          activeId={scope()}
+          items={[{ id: 'local', label: 'OpenCode' }, { id: 'remote', label: t('policy.title') }]}
+          onChange={switchScope}
+        />
+      </div>
+
+      <Show when={visited()}>
+        <PolicyEditor
+          active={scope() === 'remote'}
+          busy={props.busy}
+          canApply={props.canApply}
+          id={props.model.id}
+          policy={props.policy}
+          server={props.server}
+        />
+      </Show>
+
+      <Show when={scope() === 'local' && props.model.hidden}>
+        <p class="chat-scroll" role="status">{t('policy.local-hidden')}</p>
+      </Show>
+
+      <div class="chat-scroll" hidden={scope() !== 'local' || Boolean(props.model.hidden)}>
         <div class="row chat-visibility">
           <Toggle
             checked={draft().visible}
@@ -356,7 +362,7 @@ export function ChatDialog(props: ChatProps): JSX.Element {
 
       </div>
 
-      <footer class="chat-actions">
+      <footer class="chat-actions" hidden={scope() !== 'local' || Boolean(props.model.hidden)}>
         <div class="row">
           <span class="muted compact">{t(hasChanges() ? 'chat.dirty' : 'chat.clean')}</span>
 

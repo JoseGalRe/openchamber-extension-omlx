@@ -2,6 +2,7 @@ import type { Activity } from 'omlx/activity/activity.types.ts';
 import type { Result } from 'omlx/client/client.types.ts';
 import type { ChatEdit, ChatSettings } from 'omlx/generation/generation.types.ts';
 import type { Command, Job, Snapshot } from 'omlx/models/models.types.ts';
+import type { Policy, PolicyRequest } from 'omlx/policy/policy.types.ts';
 import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
 import type { Period, Usage } from 'omlx/usage/usage.types.ts';
 import type { GuestRequest, GuestRequestResult } from '@openchamber/sdk';
@@ -91,6 +92,17 @@ export type Api = {
    * @returns Available servers.
    */
   list: () => Promise<Result<ServerInfo[]>>;
+  /**
+   * Inspect or apply reviewed settings on a saved oMLX server.
+   *
+   * @param server Selected revision.
+   * @param input Read or confirmed edit.
+   *
+   * @example await api.policy(server, { id: 'alpha' })
+   *
+   * @returns Verified settings or a public problem.
+   */
+  policy: (server: ServerRef, input: PolicyRequest) => Promise<Result<Policy>>;
   /**
    * Remaining connections and removed ID.
    *

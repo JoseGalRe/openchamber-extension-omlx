@@ -1,3 +1,4 @@
+import type { Client } from 'omlx/client/client.types.ts';
 import type { ChatEdit, NumericField } from 'omlx/generation/generation.types.ts';
 import type { Model, Problem } from 'omlx/models/models.types.ts';
 import type { ServerInfo } from 'omlx/servers/servers.types.ts';
@@ -6,6 +7,10 @@ import type { ServerInfo } from 'omlx/servers/servers.types.ts';
  * Inputs for the automatic provider editor.
  */
 export type ChatProps = Omit<EditorProps, 'draft' | 'update'> & {
+  /**
+   * Whether the live server state allows reviewing a server edit.
+   */
+  canApply: boolean;
   /**
    * Whether the selected model is currently available for a tool check.
    */
@@ -37,6 +42,16 @@ export type ChatProps = Omit<EditorProps, 'draft' | 'update'> & {
    * Residency from the latest activity sample or inventory.
    */
   loaded: boolean;
+  /**
+   * Read or update the selected model on oMLX.
+   *
+   * @param input Model selection or reviewed change.
+   *
+   * @example await policy({ id: 'alpha' })
+   *
+   * @returns Verified settings or an error.
+   */
+  policy: Client['policy'];
   /**
    * Selected connection and revision.
    */

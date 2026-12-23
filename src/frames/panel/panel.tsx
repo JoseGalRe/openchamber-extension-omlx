@@ -1,5 +1,7 @@
 import { createMemo, createSignal, onCleanup, onSettled, Show, untrack } from 'solid-js';
 
+import { requiresCatalogRefresh } from 'omlx/policy/policy.ts';
+
 import { createApi } from '../api/api.ts';
 import { SpeedTrace } from '../components/activity/activity.tsx';
 import { Button } from '../components/button/button.tsx';
@@ -17,8 +19,10 @@ import { SettingsTab } from './tabs/settings/settings.tsx';
 import { UsageTab } from './tabs/usage/usage.tsx';
 
 import type { PanelProps } from './panel.types.ts';
+import type { Result } from 'omlx/client/client.types.ts';
 import type { ChatEdit } from 'omlx/generation/generation.types.ts';
 import type { Command, Job, Problem, Snapshot } from 'omlx/models/models.types.ts';
+import type { Policy, PolicyRequest } from 'omlx/policy/policy.types.ts';
 import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
 import type { GuestItem } from '@openchamber/sdk';
 import type { JSX } from '@solidjs/web';
@@ -325,6 +329,48 @@ export function Panel(props: PanelProps): JSX.Element {
     return null;
   }
 
+  async function policy(input: PolicyRequest): Promise<Result<Policy>> {
+    const server = selected();
+    const current = view();
+
+    if (!server || !current || isWriting || isReloading || isBusy() || problem()) {
+      return { error: 'busy', value: null };
+    }
+
+    if ('id' in input && !('edit' in input)) {
+      return api.policy(server, input);
+    }
+
+    isWriting = true;
+    setSaving(true);
+
+    const result = await api.policy(server, input);
+
+    finishWrite();
+
+    if (!isDisposed) {
+      setSaving(false);
+
+      if ('tuning' in input || requiresCatalogRefresh(input)) {
+        // An uncertain write can still have changed residency or the catalog.
+        await refresh(server);
+      } else if (result.value) {
+        const { defaultModel, id, library, pinned } = result.value;
+
+        const isApplied = 'edit' in input && input.edit.action === 'apply';
+        const updates = isApplied ? { output: library?.sampling.max_tokens, pinned } : { pinned };
+
+        setView({
+          ...current,
+          defaultModel,
+          models: current.models.map((model) => model.id === id ? { ...model, ...updates } : model),
+        });
+      }
+    }
+
+    return result;
+  }
+
   function visibility() {
     const server = selected();
 
@@ -485,6 +531,7 @@ export function Panel(props: PanelProps): JSX.Element {
                                 change={(input) => void change(input)}
                                 configure={configure}
                                 disabled={isBusy() || Boolean(monitor.issue() || error())}
+                                policy={policy}
                                 sample={monitor.sample()}
                                 server={server()}
                                 view={data()}
