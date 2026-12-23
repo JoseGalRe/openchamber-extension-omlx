@@ -41,7 +41,10 @@ plugin reads that catalog and sends chat requests directly to the selected oMLX 
 4. Open the **oMLX** panel and save your first server in **Settings**.
 
 For a manual install, use the [release ZIP](https://github.com/JoseGalRe/openchamber-extension-omlx/releases/latest),
-its URL, a local build (`pnpm run zip`) or the unpacked npm package `@josegalre/openchamber-extension-omlx`.
+its URL, a local build (`pnpm run zip`) or an unpacked npm package. Starting with 0.5.0,
+[`openchamber-extension-omlx`](https://www.npmjs.com/package/openchamber-extension-omlx) and
+[`@josegalre/openchamber-extension-omlx`](https://www.npmjs.com/package/@josegalre/openchamber-extension-omlx)
+contain the same extension. Install either one. Both use the `omlx` extension ID.
 ZIP and folder installs need manual updates. Replace the existing extension to preserve its data.
 See the [changelog](CHANGELOG.md) for release notes.
 
@@ -113,8 +116,16 @@ the full identifier. Confirmations always show the complete identifier.
 Select **Load** or **Unload**, verify the server and model, and
 confirm inline. Loading can evict another model; unloading releases memory and leaves files on disk. The service
 checks for active work before submitting a change. This check cannot prevent a concurrent request from a different
-client. Pinned models cannot be unloaded here. Hidden models, helpers and IDs outside the supported simple
-character set are read-only.
+client. Pinned models cannot be unloaded here. Hidden models cannot be loaded or unloaded here.
+Helpers and IDs outside the supported simple character set are read-only.
+
+When the server has hidden models, **Visible** and **Hidden** filter the inventory before pagination.
+Use the gear on a chat model and choose **oMLX server → Show in oMLX** to review a catalog change.
+Hiding affects all clients. It does not revoke access by ID, unload the model, or erase local OpenCode
+preferences. Choose another server default before hiding the current one. To restore a hidden model,
+open **Models → Hidden**, select its gear and turn **Show in oMLX** back on. The service checks the
+public catalog and refreshes the plugin catalog independently of the dialog. If verification fails,
+refresh Models to reconcile the catalog before making another change.
 
 Expand **View activity** on a busy model to see requests, input and generated tokens, and elapsed time.
 Simultaneous generations on one model contribute to a combined rate and token counts; elapsed time appears
@@ -127,6 +138,129 @@ The summary includes the queue, average generation and prefill rates, and cache 
 The service allows one change per server at a time. It keeps each latest job in memory, waits up to four minutes for an
 upstream command and verifies residency afterwards. Closing the panel leaves an accepted operation running.
 After an interrupted operation, check the oMLX dashboard and refresh before submitting another command.
+
+### Model settings on the server
+
+In **Models**, open a chat model's gear and choose **oMLX server**. This tab uses the saved key to
+read administrative settings on demand. With oMLX 0.8.8, use the main API key for administrative
+access. If access is denied, you can still use the **OpenCode** tab for local preferences.
+
+- Set the API alias, pin the model in memory, or change the default model for all clients. Removing an
+  alias restores the original ID in the public catalog. OpenCode keeps its local settings under that ID.
+- Set the idle timeout in whole seconds. Leave it blank to inherit the server timeout. Pinned models
+  ignore this timeout. Unpinning or shortening it can make an idle model eligible for unloading.
+- **Review changes** shows the old and new values. **Apply to server** checks the model, active and
+  queued work, loading and benchmarks again, then sends only the changed fields. Another client can
+  still change the server between the check and the update.
+- The service reads back the settings and residency without replaying the update. If the outcome is
+  uncertain, refresh before making another change. **Previous settings** keeps the comparison in the
+  open dialog. To undo a change, enter the old values and review them again. To restore a different
+  default model, select it in that model's settings. Closing the dialog discards unsaved server edits.
+
+#### Context and generation
+
+Expand **Context and output** below the active profile to set the model's context window and output
+budget in tokens. The native capacity comes from the model configuration when available. The effective
+limit can be lower, for example when the loaded engine has a smaller memory budget.
+
+Expand **Generation** for temperature, Top P, Top K, Min P, repetition and presence penalties. Use
+the reset beside a value to inherit that setting, or **Inherit context and generation** to clear all
+eight overrides. Review the differences before applying. oMLX may update the active profile or clear
+its selection. Settings outside the supported ranges remain editable in oMLX.
+
+These defaults apply to all clients. The extension refreshes the catalog after token limit changes.
+OpenCode keeps its local overrides. Check them after reducing the context window.
+
+#### Tools and reasoning
+
+In **oMLX server**, expand **Tools** to limit tokens per tool result. Longer results can be truncated.
+Clear the field to inherit the server limit. This setting leaves local tool support and diagnostics unchanged.
+
+Expand **Reasoning** to override the template default, set a token budget or control caching. These
+controls require a detected reasoning switch. **Keep reasoning in history** also requires template
+support. **Automatic** follows the template, but a positive budget can enable reasoning. Turning off an
+active limit clears its budget. Review both changes before applying. Individual requests can override the
+server defaults. The extension verifies the saved settings without running inference.
+
+#### DFlash and DFlash2
+
+Expand **DFlash acceleration** in **oMLX server**. Choose a draft checkpoint trained for the selected
+model. The service lists only hidden checkpoints that oMLX identifies as DFlash drafts, including
+DFlash2. Hide the draft in oMLX first to keep it out of chat. The panel receives model IDs only.
+Target support alone cannot confirm that a particular pair will load.
+
+- Set quantization at load time (2, 4 or 8 bits, or none) and adaptive or fixed verification.
+  **Advanced parameters** offers groups of 32, 64 or 128 weights and automatic, 4 or 8 token blocks.
+  oMLX can limit the block size to match the checkpoint. Other draft settings are left untouched.
+- Review DFlash separately from alias, pinning and timeouts. oMLX may update the active profile or
+  clear its selection. Even a single changed DFlash field can unload the model. A pinned model is
+  reloaded by oMLX. Otherwise use **Models** to load it again when ready.
+- The service rechecks the hidden draft mapping, model state and activity, then verifies saved values
+  and residency. A pinned reload also needs confirmation from oMLX and no reported draft error.
+  A deferred or uncertain reload requires a fresh read. The extension never runs a test prompt here.
+  **Previous settings** shows the values to restore while the dialog stays open.
+
+#### Other engine optimizations
+
+Manage the following options in oMLX. The compatibility checks below apply to oMLX 0.8.8.
+Changing an active engine setting can unload a resident model. Check that the server is idle,
+record the current values and check residency again after the change. A pinned model may reload
+automatically. Compatibility alone cannot predict throughput or memory savings.
+
+- **Lightning MTP:** check the model's MTP compatibility and supported draft depth. Disable DFlash
+  first. Only some model families can combine MTP with expert offloading.
+- **VLM MTP:** requires a compatible installed draft. It conflicts with DFlash, SpecPrefill,
+  Lightning MTP and KV cache compression.
+- **TurboQuant KV:** check the checkpoint format and the supported compression scheme and bit depth.
+  A recipe can skip compression on incompatible checkpoints. Disable VLM MTP before enabling it.
+- **MoE expert offloading:** check model support and the fraction of experts to keep resident.
+  Check MTP compatibility separately. LoRA and float16 activation settings can prevent offloading.
+- **LoRA:** choose an installed adapter for the target model. It changes model output and conflicts
+  with DFlash, VLM MTP, ANE prefill and MoE expert offloading.
+- **ANE prefill:** check which backend oMLX reports for the model. Layer fractions and sequence
+  settings depend on that backend. Check for conflicts with LoRA and A8 prefill before enabling it.
+
+#### Profiles and templates
+
+Choose **Manage profiles** on the **oMLX server** tab. Profiles belong to the selected model. Templates
+are shared across that server. The editor supports temperature, output tokens, Top P, Top K, Min P,
+repetition and presence penalties. New entries start with these values from the model. Use a unique
+identifier for each entry in its collection. You can edit the display name later.
+
+- Creating, duplicating or editing an entry saves it without applying it. **Compare** shows how the
+  model would change. Values missing from the selected entry return to inherited defaults on application.
+  Save the current values as a separate profile first if you want to switch back.
+- Applying a template creates or replaces a linked profile. To protect a customized copy, the editor
+  requires an independent profile with the same display name and settings before replacement. Use
+  **Duplicate linked profile**, supply a new identifier, save, then compare and confirm again.
+- Entries with unsupported settings, profiles exposed as models, and linked profiles with descriptions
+  are read-only. Application is blocked if it could clear unrepresented settings or the server's list of
+  universal fields has changed. Manage these configurations in oMLX.
+- Deleting an active profile keeps its settings on the model. Deleting a template breaks its links across
+  the server and preserves existing copies. Each write checks the reviewed revision and server activity,
+  then reads the affected collections and model again.
+
+#### Recipes and restoring defaults
+
+On **oMLX server**, finish or discard pending edits first. Both operations affect all clients.
+The extension enables writes for the oMLX 0.8.8 snapshot contract only.
+
+- Expand **Recipes** below the active profile. Paste a complete `omlx-recipe:1:` code and choose
+  **Analyze recipe**. The service decodes it locally with size limits. Review every difference:
+  omitted sampling, context and reasoning budget fields can return to defaults. Tool result limits,
+  history and cache overrides survive unless the recipe specifies them. The active profile may
+  change or lose its selection. **Cancel** keeps the pasted text in the open editor.
+- Expand **Restore defaults** at the bottom and choose **Review reset**. oMLX uses the model's
+  recommended sampling values and clears its context override, alias, pin, timeout, active profile
+  and explicitly saved default selection. A runtime fallback default can remain selected.
+  Clients using an alias may need the canonical model ID. Saved profiles remain available.
+- Previewing never writes. The extension blocks replacements it cannot fully show and restore,
+  including active engine optimizations, unsupported recipe fields and resets that would erase
+  custom metadata. Use oMLX directly for these cases. A reset also requires readable recommendations.
+- Confirm only after reviewing the old values. The service checks the preview again, checks activity,
+  sends one request and reads the model back. OpenCode preferences stay saved. Check them against
+  any smaller context limit. To recover, use **Previous settings** before closing the dialog, re-enter
+  the old values and reapply the previous profile if needed. The extension does not save recipe text.
 
 ### Usage
 
@@ -188,7 +322,8 @@ saved `/v1/chat/completions` endpoint and refuses redirects.
 ### Chat settings
 
 Select the server in **Settings**. In **Models**, open the gear next to a chat model, even if the model
-is on disk. A dot marks customized settings or a draft. **Show in OpenCode** controls the automatic
+is on disk. The **OpenCode** tab opens first. A dot marks customized local settings or a draft.
+**Show in OpenCode** controls the automatic
 provider. Hiding the last model removes that provider from the picker. Locally hidden models stay in
 the inventory so you can make them visible again. Loading and unloading models works independently.
 
@@ -211,7 +346,7 @@ the inventory so you can make them visible again. Loading and unloading models w
   Save before leaving the tab or switching servers.
 - The plugin applies the overrides to requests from the automatic provider. The settings are shared by
   users of this OpenChamber installation. Keep secrets out of stop sequences and other provider metadata.
-  The extension leaves global oMLX settings and manual providers untouched.
+  Saving in this tab leaves oMLX server settings and manual providers untouched.
 
 ### Verify tool support
 
@@ -262,7 +397,14 @@ Use the Node.js and pnpm versions in `package.json`. Install with `pnpm install 
 ### oMLX API
 
 `src/omlx/api/` groups the operations in use by their OpenAPI tag. Untagged routes live under `default/`;
-`admin/activity/` and `admin/usage/` cover live requests and calendar history. `createApi(connection, signal)` binds the
+`admin/activity/` and `admin/usage/` cover live requests and calendar history. `admin/policy/` covers
+`GET /admin/api/models`, benchmark checks and `PUT /admin/api/models/{model_id}/settings`.
+`admin/profiles/` validates the snapshot field list, model profiles and server templates.
+`admin/acceleration/` resolves hidden draft IDs privately and checks DFlash reloads.
+`admin/replacement/` validates recipes and reads `GET /admin/api/models/{model_id}/generation_config`
+for reset previews. Confirmed replacements use `POST /admin/api/models/{model_id}/settings/recipe`
+or `POST /admin/api/models/{model_id}/settings/reset`.
+`createApi(connection, signal)` binds the
 service calls to one stored origin. `src/omlx/client/` combines the results and checks model residency before
 and after a change. The OpenCode plugin imports `default/chat/` directly to preserve streaming and cancellation.
 

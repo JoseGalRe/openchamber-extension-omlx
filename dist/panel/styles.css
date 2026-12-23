@@ -78,6 +78,98 @@ html:has(.chat-page[open]) {
   flex-direction: column;
 }
 
+.chat-page > [hidden] {
+  display: none;
+}
+
+.model-scope {
+  flex: none;
+  padding: 8px 12px 0;
+}
+
+.model-scope [role="tablist"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.model-scope [role="tab"] {
+  justify-content: center;
+}
+
+.inventory-filter {
+  padding: 6px 0 10px;
+}
+
+.chat-scroll.policy {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 12px 18px;
+  overflow-wrap: anywhere;
+}
+
+.policy-change {
+  display: grid;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--oc-border);
+}
+
+.policy-actions {
+  justify-content: end;
+}
+
+.acceleration,
+.reasoning {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.replacement {
+  display: grid;
+  gap: 8px;
+}
+
+.replacement button {
+  justify-self: start;
+  white-space: normal;
+}
+
+.profile-summary,
+.profile-options {
+  flex-wrap: wrap;
+}
+
+.profile-summary > div,
+.profile-list,
+.profile-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.profile-list {
+  gap: 10px;
+}
+
+.profile-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--oc-border);
+}
+
+.profile-number input {
+  width: 42%;
+  min-width: 0;
+  min-height: 32px;
+  padding-inline: 8px;
+  color: inherit;
+  background: var(--oc-bg, Canvas);
+  border: 1px solid var(--oc-border);
+  border-radius: 6px;
+}
+
 .chat-page::backdrop {
   background: rgb(6 10 16 / 60%);
 }
@@ -218,6 +310,7 @@ html:has(.chat-page[open]) {
 }
 
 .chat-field input,
+.replacement textarea,
 .chat-fields textarea {
   width: 100%;
   min-width: 0;
@@ -235,6 +328,7 @@ html:has(.chat-page[open]) {
 }
 
 .chat-field input[type="number"],
+.replacement textarea,
 .chat-fields textarea {
   min-height: 30px;
   padding: 4px 6px;
@@ -252,6 +346,7 @@ html:has(.chat-page[open]) {
   border-color: var(--oc-error);
 }
 
+.replacement textarea,
 .chat-fields textarea {
   display: block;
   margin-top: 6px;

@@ -1,5 +1,24 @@
 # openchamber-omlx
 
+## 0.5.0
+
+### Minor Changes
+
+- Install the same extension from npm as `openchamber-extension-omlx` or
+  `@josegalre/openchamber-extension-omlx`. Both packages use the `omlx` extension ID.
+- Open a model's settings in **Models** and choose **OpenCode** for local chat preferences or
+  **oMLX server** for changes shared by all clients. Server settings require administrative access.
+- Change the API alias, default model, pin, idle timeout and visibility. Use **Hidden** to find
+  and restore eligible models. Local preferences stay attached to the original model ID.
+- Set context and output limits, sampling parameters, tool result limits and supported reasoning
+  options. Manage model profiles and shared templates, compare changes and protect customized copies.
+- Configure DFlash or DFlash2 with a hidden draft model, quantization and verification settings.
+  Review whether the change can unload or reload the model before confirming.
+- On oMLX 0.8.8, preview a pasted recipe or restore model defaults. The extension blocks changes
+  it cannot fully review and recover. **Previous settings** shows the old values until you close the dialog.
+- The service checks server activity, queued requests and benchmarks before applying changes, then
+  verifies the result. Upgrading from 0.4.0 keeps storage schema 3, connections, catalogs and preferences.
+
 ## 0.4.0
 
 ### Minor Changes
