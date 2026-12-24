@@ -13,6 +13,7 @@ export const PROBLEMS = [
   'invalid-server',
   'configuration',
   'missing-key',
+  'no-modelscope',
   'unauthorized',
   'forbidden',
   'loading',

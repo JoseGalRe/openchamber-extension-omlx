@@ -1,4 +1,5 @@
 import type { Result } from '../client/client.types.ts';
+import type { LibraryPage, LibraryRequest } from '../library/library.types.ts';
 import type { Problem } from '../models/models.types.ts';
 import type { PolicyChange, Source, TuningChange } from '../policy/policy.types.ts';
 import type { ProfileEdit } from '../profiles/profiles.types.ts';
@@ -125,6 +126,16 @@ type AdminApi = {
    * @returns Normalized history or a public error.
    */
   getUsage: (range: Period) => Promise<Result<Usage>>;
+  /**
+   * Read or change this server's library.
+   *
+   * @param input Validated operation.
+   *
+   * @example api.admin.library({ tasks: true })
+   *
+   * @returns A sanitized server view.
+   */
+  library: (input: LibraryRequest) => Promise<Result<LibraryPage>>;
   /**
    * Read the administrative model inventory.
    *

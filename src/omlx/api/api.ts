@@ -3,6 +3,7 @@ import { policyRequest } from '../policy/policy.ts';
 
 import { accelerationBody, isReloadConfirmed } from './admin/acceleration/acceleration.ts';
 import { getServerActivity } from './admin/activity/activity.ts';
+import { library } from './admin/library/library.ts';
 import { benchmarks, listPolicies, policyBody } from './admin/policy/policy.ts';
 import { profileFields, profiles, profileWrite, templates } from './admin/profiles/profiles.ts';
 import { recommended } from './admin/replacement/replacement.ts';
@@ -109,12 +110,12 @@ export function createApi(connection: Connection, signal: AbortSignal): OmlxApi 
     return { error: method !== 'GET' && response.status >= 500 ? 'unknown' : 'rejected', value: null };
   }
 
-  function get<T>(endpoint: GetEndpoint<T>) {
+  function get<T>(endpoint: GetEndpoint<T>, body?: string) {
     return async (): Promise<Result<T>> => {
-      const deadline = AbortSignal.timeout(6000);
+      const deadline = AbortSignal.timeout(/^\/admin\/api\/(?:hf|ms)\//.test(endpoint.path) ? 25_000 : 6000);
 
       try {
-        const response = await request(endpoint.path, 'GET', endpoint.requiresKey, deadline);
+        const response = await request(endpoint.path, body ? 'POST' : 'GET', endpoint.requiresKey, deadline, body);
 
         if (response.error) {
           return response;
@@ -222,6 +223,7 @@ export function createApi(connection: Connection, signal: AbortSignal): OmlxApi 
       benchmarks: () => Promise.all(benchmarks.map((endpoint) => get(endpoint)())),
       getServerActivity: get(getServerActivity),
       getUsage: (range) => get(getUsage(range))(),
+      library: (input) => library({ get, write }, input),
       listPolicies: get(listPolicies),
       listProfiles,
       recommended: (id) => get(recommended(id))(),
