@@ -9,6 +9,7 @@ import { afterEach, assert, beforeEach, expect, it, vi } from 'vite-plus/test';
 
 import { activity } from 'omlx/activity/activity.ts';
 import { chatVariants } from 'omlx/chat/chat.ts';
+import { libraryPage } from 'omlx/library/library.ts';
 import { snapshot } from 'omlx/models/models.ts';
 import { policy } from 'omlx/policy/policy.ts';
 import { serverList } from 'omlx/servers/servers.ts';
@@ -33,7 +34,7 @@ async function configure(options: Record<string, unknown> = {}) {
 }
 
 function request(path: string, body?: unknown) {
-  const scoped = ['/activity', '/chat', '/commands', '/policy', '/probe', '/snapshot', '/usage/today'];
+  const scoped = ['/activity', '/chat', '/commands', '/library', '/policy', '/probe', '/snapshot', '/usage/today'];
   const prefix = scoped.includes(path) ? `/servers/1/${revision}` : '';
 
   return fetch(url + prefix + path, {
@@ -97,6 +98,123 @@ afterEach(async () => {
   }
 
   await rm(directory, { force: true, recursive: true });
+});
+
+it('removes only a reviewed, idle disk target and refreshes the local inventory', async () => {
+  expect(await request('/library', { path: '/admin/api/reload' })).toHaveProperty('status', 400);
+  expect(await request('/servers/1/2/library', { tasks: true })).toHaveProperty('status', 409);
+  expect(await json('/library', { tasks: true })).toEqual({ tasks: [] });
+
+  upstream.state.adminDenied = true;
+  expect(await json('/library', { tasks: true })).toEqual({ error: 'forbidden' });
+  upstream.state.adminDenied = false;
+
+  const body = await json('/library', { disk: 'list' });
+
+  expect(JSON.stringify(body)).not.toContain('/private');
+
+  const page = libraryPage.parse(body);
+
+  assert('disk' in page);
+
+  const model = page.disk.models.find((entry) => entry.id === 'beta');
+
+  assert.isDefined(model);
+
+  const remove = { id: model.id, revision: model.revision };
+
+  upstream.state.benchmark = true;
+
+  expect(await json('/library', { remove })).toEqual({ error: 'busy' });
+  expect(upstream.state.writes).toEqual([]);
+
+  upstream.state.benchmark = false;
+
+  expect(await request('/library', { remove })).toHaveProperty('status', 200);
+  expect(await json('/library', { remove })).toEqual({ error: 'stale' });
+  expect(await request('/library', { rediscover: true })).toHaveProperty('status', 200);
+  expect(upstream.state.writes).toEqual(['/admin/api/hf/models/beta', '/admin/api/reload']);
+
+  const view = await inspect();
+
+  expect(view.models.map((item) => item.id)).not.toContain('beta');
+});
+
+it('reconciles a completed transfer once and retries only the failed inventory read', async () => {
+  const original = globalThis.fetch;
+
+  const task = {
+    downloaded_size: 256,
+    progress: 100,
+    repo_id: 'studio/demo',
+    speed_bps: 0,
+    status: 'completed',
+    task_id: 'first',
+    total_size: 256,
+  };
+
+  const tasks = [task];
+
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => (
+    String(input) === `${upstream.origin}/admin/api/hf/tasks`
+      ? Promise.resolve(Response.json({ tasks }))
+      : original(input, init)
+  ));
+
+  const inspections = () => fetch.mock.calls.filter(([input]) => String(input) === `${upstream.origin}/health`).length;
+
+  upstream.state.loading = true;
+
+  expect(await json('/library', { tasks: true })).toEqual({ error: 'unknown' });
+
+  upstream.state.loading = false;
+  upstream.state.malformed = true;
+
+  expect(await json('/library', { tasks: true })).toEqual({ error: 'unknown' });
+
+  upstream.state.malformed = false;
+
+  expect(await json('/library', { tasks: true })).toMatchObject({ tasks: [{ status: 'completed' }] });
+
+  tasks.push({ ...task, status: 'downloading', task_id: 'second' });
+
+  expect(await request('/library', { tasks: true })).toHaveProperty('ok', true);
+  expect(inspections()).toBe(3);
+
+  tasks[1] = { ...task, task_id: 'second' };
+
+  expect(await request('/library', { tasks: true })).toHaveProperty('ok', true);
+  expect(inspections()).toBe(4);
+  expect(upstream.state.writes).toEqual([]);
+});
+
+it('drops library replies when the connection changes during a read', async () => {
+  const original = fetch;
+
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const result = await original(input, init);
+
+    if (String(input) === `${upstream.origin}/admin/api/hf/tasks`) {
+      started.resolve();
+      await resume.promise;
+    }
+
+    return result;
+  });
+
+  const pending = request('/library', { tasks: true });
+
+  try {
+    await started.promise;
+    expect(await request('/servers/remove', { id: 1, revision })).toHaveProperty('ok', true);
+  } finally {
+    resume.resolve();
+  }
+
+  expect(await pending).toHaveProperty('status', 409);
 });
 
 it('rejects oversized, malformed and invalid edits without writing configuration', async () => {
@@ -1226,6 +1344,7 @@ it('isolates concurrent commands and prevents edits or deletion during a pending
 
     expect(await request('/commands', input)).toHaveProperty('status', 202);
     expect(await json('/policy', { id: 'alpha' })).toEqual({ error: 'busy' });
+    expect(await json('/library', { rediscover: true })).toEqual({ error: 'busy' });
     expect(await request('/probe', { id: 'alpha', parameters: {}, revision: 0, visible: true })).toHaveProperty('status', 409);
     expect(await request('/servers/remove', { id: 1, revision })).toHaveProperty('status', 409);
     expect(await request('/servers/save', { ...config, target: { id: 1, revision } })).toHaveProperty('status', 409);

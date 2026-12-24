@@ -1,8 +1,10 @@
 import { createServer } from 'node:http';
 
+import { createApi } from 'omlx/api/api.ts';
 import { canUseTools } from 'omlx/api/default/chat/probe/probe.ts';
 import { createClient } from 'omlx/client/client.ts';
 import { chatEdit } from 'omlx/generation/generation.ts';
+import { libraryRequest, taskKey } from 'omlx/library/library.ts';
 import { command } from 'omlx/models/models.ts';
 import { policyRequest, requiresCatalogRefresh } from 'omlx/policy/policy.ts';
 import { serverInput, serverRef } from 'omlx/servers/servers.ts';
@@ -16,8 +18,12 @@ import type { ServerStore } from '../servers/servers.types.ts';
 import type { Send, Target } from './service.types.ts';
 import type { Client } from 'omlx/client/client.types.ts';
 import type { Connection } from 'omlx/connection/connection.types.ts';
+import type { LibraryPage } from 'omlx/library/library.types.ts';
 import type { Policy } from 'omlx/policy/policy.types.ts';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+
+const POST_ROUTES = new Set(['chat', 'commands', 'library', 'policy', 'probe']);
+const ROUTE = /^\/servers\/(\d+)\/(\d+)\/(?:(snapshot|commands|activity|chat|probe|policy|library)|usage\/([^/]+))$/;
 
 async function readBody(request: IncomingMessage): Promise<unknown> {
   let body = '';
@@ -70,6 +76,7 @@ export function createService(token: string, directory: string): Server {
   const operations = new Map<number, Jobs>();
   const exclusive = new Set<number>();
   const catalogs = new Map<number, symbol>();
+  const completed = new Map<number, Set<string>>();
   const deniedUntil = new Map<number, number>();
 
   let opening: Promise<null | ServerStore> | undefined;
@@ -105,6 +112,7 @@ export function createService(token: string, directory: string): Server {
 
     operations.delete(result);
     catalogs.delete(result);
+    completed.delete(result);
     deniedUntil.delete(result);
 
     return send(200, { id: result, servers: store.list() });
@@ -276,6 +284,88 @@ export function createService(token: string, directory: string): Server {
     }
   }
 
+  function completions(id: number, page: LibraryPage | null) {
+    if (!page || !('tasks' in page)) {
+      return undefined;
+    }
+
+    // A poll can include the full task history alongside an active transfer.
+    const previous = completed.get(id);
+    const current = page.tasks.filter((task) => task.status === 'completed').map((task) => taskKey(task));
+
+    return current.some((key) => !previous?.has(key)) ? new Set(current) : undefined;
+  }
+
+  async function refreshLibrary(context: Target, client: Client, removed?: string) {
+    const { store, target } = context;
+
+    const marker = Symbol('library');
+
+    catalogs.set(target.id, marker);
+
+    const snapshot = await client.inspect();
+
+    if (catalogs.get(target.id) !== marker || !snapshot.value || snapshot.value.models.some((item) => item.id === removed)) {
+      return false;
+    }
+
+    const view = store.publish(target, snapshot.value);
+
+    return !view.inventoryError && !view.catalogError;
+  }
+
+  async function library(context: Target, connection: Connection, body: unknown, signal: AbortSignal) {
+    const { send, store, target } = context;
+
+    const input = libraryRequest.safeParse(body).data;
+
+    if (!input) {
+      return send(400, { error: 'rejected' });
+    }
+
+    const isWriting = 'download' in input || 'task' in input || 'remove' in input || 'rediscover' in input;
+    const initial = operations.get(target.id)?.current();
+
+    if (initial?.status === 'pending') {
+      return send(409, { error: 'busy' });
+    }
+
+    if (isWriting) {
+      exclusive.add(target.id);
+    }
+
+    try {
+      const lifetime = isWriting ? shutdown.signal : signal;
+      const result = await createApi(connection, lifetime).admin.library(input);
+
+      if (!store.connection(target) || initial?.jobId !== operations.get(target.id)?.current()?.jobId) {
+        return send(409, { error: 'stale' });
+      }
+
+      const finished = completions(target.id, result.value);
+      const refresh = 'remove' in input || 'rediscover' in input || finished;
+
+      if (refresh && (!result.error || result.error === 'unknown')) {
+        const removed = 'remove' in input ? input.remove.id : undefined;
+        const client = createClient(connection, lifetime);
+
+        if (!await refreshLibrary(context, client, removed)) {
+          return send(502, { error: 'unknown' });
+        }
+
+        if (finished) {
+          completed.set(target.id, finished);
+        }
+      }
+
+      return result.error ? send(502, { error: result.error }) : send(200, result.value);
+    } finally {
+      if (isWriting) {
+        exclusive.delete(target.id);
+      }
+    }
+  }
+
   function change(context: Target, connection: Connection, body: unknown): void {
     const { send, target } = context;
 
@@ -319,7 +409,7 @@ export function createService(token: string, directory: string): Server {
 
     const context = { send, store, target };
 
-    if (exclusive.has(target.id) && ['chat', 'commands', 'policy', 'probe'].includes(String(route[3]))) {
+    if (exclusive.has(target.id) && POST_ROUTES.has(String(route[3]))) {
       return send(409, { error: 'busy' });
     }
 
@@ -332,6 +422,10 @@ export function createService(token: string, directory: string): Server {
     response.on('close', () => closed.abort());
 
     const signal = AbortSignal.any([shutdown.signal, closed.signal]);
+
+    if (route[3] === 'library') {
+      return library(context, connection, body, signal);
+    }
 
     if (route[3] === 'policy') {
       return policy(context, connection, body, signal);
@@ -363,7 +457,7 @@ export function createService(token: string, directory: string): Server {
     }
 
     const path = String(request.url);
-    const route = /^\/servers\/(\d+)\/(\d+)\/(?:(snapshot|commands|activity|chat|probe|policy)|usage\/([^/]+))$/.exec(path);
+    const route = ROUTE.exec(path);
     const isSave = path === '/servers/save';
     const isRemove = path === '/servers/remove';
 
@@ -371,7 +465,7 @@ export function createService(token: string, directory: string): Server {
       return send(404, { error: 'rejected' });
     }
 
-    const method = isSave || isRemove || (route && ['chat', 'commands', 'policy', 'probe'].includes(String(route[3])))
+    const method = isSave || isRemove || (route && POST_ROUTES.has(String(route[3])))
       ? 'POST'
       : 'GET';
 

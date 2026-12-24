@@ -363,6 +363,57 @@ export async function fakeOmlx(): Promise<FakeServer> {
       return undefined;
     }
 
+    function library(path: string) {
+      if (state.adminDenied) {
+        return reply({}, 403);
+      }
+
+      if (path === '/admin/api/ms/status') {
+        return reply({ available: false });
+      }
+
+      if (path === '/admin/api/hf/tasks') {
+        return reply({ tasks: [] });
+      }
+
+      if (path === '/admin/api/hf/models') {
+        return reply({
+          models: models.map(({ id }) => ({
+            display_name: id,
+            name: id,
+            path: `/private/models/${id}`,
+            repo_id: null,
+            size: 1024,
+          })),
+        });
+      }
+
+      if (path === '/admin/api/hf/recommendations') {
+        return reply({ disk: { free_bytes: 4096, model_dir: '/private/models' } });
+      }
+
+      if (path === '/admin/api/hf/models/beta' && request.method === 'DELETE') {
+        const index = models.findIndex((model) => model.id === 'beta');
+
+        if (index === -1) {
+          return reply({}, 404);
+        }
+
+        state.writes.push(path);
+        models.splice(index, 1);
+
+        return reply({ success: true });
+      }
+
+      if (path !== '/admin/api/reload' || request.method !== 'POST') {
+        return reply({}, 404);
+      }
+
+      state.writes.push(path);
+
+      return reply({ status: 'ok' });
+    }
+
     function admin(path: string) {
       if (path === '/admin/api/usage?range=today&include_details=true') {
         return usage();
@@ -459,6 +510,10 @@ export async function fakeOmlx(): Promise<FakeServer> {
       const target = models.find((item) => path === `/admin/api/models/${item.id}/settings`);
 
       return target && request.method === 'PUT' ? updatePolicy(target, path) : reply({}, 404);
+    }
+
+    if (request.url && /^\/admin\/api\/(?:hf\/|ms\/|reload$)/.test(request.url)) {
+      return library(request.url);
     }
 
     if (request.url?.startsWith('/admin/')) {
