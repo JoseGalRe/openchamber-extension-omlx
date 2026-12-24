@@ -1,6 +1,7 @@
 import type { Activity } from 'omlx/activity/activity.types.ts';
 import type { Result } from 'omlx/client/client.types.ts';
 import type { ChatEdit, ChatSettings } from 'omlx/generation/generation.types.ts';
+import type { LibraryPage, LibraryRequest } from 'omlx/library/library.types.ts';
 import type { Command, Job, Snapshot } from 'omlx/models/models.types.ts';
 import type { Policy, PolicyRequest } from 'omlx/policy/policy.types.ts';
 import type { ServerInfo, ServerInput, ServerRef } from 'omlx/servers/servers.types.ts';
@@ -84,6 +85,17 @@ export type Api = {
    * @returns Validated server inventory.
    */
   inspect: (server: ServerRef) => Promise<Result<Snapshot>>;
+  /**
+   * Read or update the selected library.
+   *
+   * @param server Stored server and revision.
+   * @param input Validated library operation.
+   *
+   * @example api.library(server, { tasks: true })
+   *
+   * @returns The requested page or a service problem.
+   */
+  library: (server: ServerRef, input: LibraryRequest) => Promise<Result<LibraryPage>>;
   /**
    * Available servers.
    *

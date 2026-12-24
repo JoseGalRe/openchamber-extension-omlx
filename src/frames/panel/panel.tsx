@@ -13,6 +13,7 @@ import { createActivity } from '../monitor/monitor.ts';
 import { createSectionPreferences, Sections } from '../sections/sections.ts';
 import { readServerLink } from '../server-link/server-link.ts';
 
+import { LibraryTab } from './tabs/library/library.tsx';
 import { ModelsTab } from './tabs/models/models.tsx';
 import { ServerTab } from './tabs/server/server.tsx';
 import { SettingsTab } from './tabs/settings/settings.tsx';
@@ -414,6 +415,7 @@ export function Panel(props: PanelProps): JSX.Element {
               activeId={tab()}
               items={[
                 { id: 'models', label: t('common.models') },
+                { id: 'library', label: t('library.title') },
                 { id: 'server', label: t('common.server') },
                 { id: 'usage', label: t('usage.title') },
                 { id: 'settings', label: t('settings.title') },
@@ -463,7 +465,7 @@ export function Panel(props: PanelProps): JSX.Element {
               {(server) => <UsageTab api={api} initialId={server().id} servers={servers()} />}
             </Show>
 
-            <Show when={tab() === 'models' || tab() === 'server'}>
+            <Show when={tab() === 'models' || tab() === 'server' || tab() === 'library'}>
               <Show when={selected()}>
                 {(server) => (
                   <div class="row">
@@ -486,11 +488,17 @@ export function Panel(props: PanelProps): JSX.Element {
 
               <Show when={(error() || staleList()) && view()}><p class="outcome muted">{t('common.stale')}</p></Show>
 
-              <Show when={changeError() ?? operation()?.error}>
+              <Show when={tab() === 'library' && !error() && !listing() && selected()}>
+                {(server) => (
+                  <LibraryTab api={api} changed={() => void refresh(server())} server={server()} />
+                )}
+              </Show>
+
+              <Show when={tab() !== 'library' && (changeError() ?? operation()?.error)}>
                 {(issue) => <p class="outcome error-text" role="alert">{t(`error.${issue()}`)}</p>}
               </Show>
 
-              <Show when={!changeError() && operation()}>
+              <Show when={tab() !== 'library' && !changeError() && operation()}>
                 {(job) => (
                   <Show when={!job().error}>
                     <p class="outcome" role="status">
@@ -511,32 +519,34 @@ export function Panel(props: PanelProps): JSX.Element {
                   <>
                     <Show
                       fallback={(
-                        <Show
-                          fallback={(
-                            <p class="outcome">
-                              {t('models.resident')}
+                        <Show when={tab() === 'models'}>
+                          <Show
+                            fallback={(
+                              <p class="outcome">
+                                {t('models.resident')}
 
-                              {': '}
+                                {': '}
 
-                              {t('models.count', { loaded: data().loaded, total: data().total })}
-                            </p>
-                          )}
-                          when={!data().inventoryError || staleList()}>
-                          <Show when={monitor.issue()}>{(issue) => <p class="outcome error-text">{t(`error.${issue()}`)}</p>}</Show>
-
-                          <Show when={selected()}>
-                            {(server) => (
-                              <ModelsTab
-                                busy={isBusy() || Boolean(problem())}
-                                change={(input) => void change(input)}
-                                configure={configure}
-                                disabled={isBusy() || Boolean(monitor.issue() || error())}
-                                policy={policy}
-                                sample={monitor.sample()}
-                                server={server()}
-                                view={data()}
-                              />
+                                {t('models.count', { loaded: data().loaded, total: data().total })}
+                              </p>
                             )}
+                            when={!data().inventoryError || staleList()}>
+                            <Show when={monitor.issue()}>{(issue) => <p class="outcome error-text">{t(`error.${issue()}`)}</p>}</Show>
+
+                            <Show when={selected()}>
+                              {(server) => (
+                                <ModelsTab
+                                  busy={isBusy() || Boolean(problem())}
+                                  change={(input) => void change(input)}
+                                  configure={configure}
+                                  disabled={isBusy() || Boolean(monitor.issue() || error())}
+                                  policy={policy}
+                                  sample={monitor.sample()}
+                                  server={server()}
+                                  view={data()}
+                                />
+                              )}
+                            </Show>
                           </Show>
                         </Show>
                       )}
@@ -545,7 +555,7 @@ export function Panel(props: PanelProps): JSX.Element {
                     </Show>
 
                     <footer class="tab-footnote num">
-                      <span>{tab() === 'models' ? `oMLX · ${data().origin.replace(/^https?:\/\//, '')}` : t('server.local')}</span>
+                      <span>{tab() === 'server' ? t('server.local') : `oMLX · ${data().origin.replace(/^https?:\/\//, '')}`}</span>
 
                       <Show when={updated()}>
                         {(at) => (
