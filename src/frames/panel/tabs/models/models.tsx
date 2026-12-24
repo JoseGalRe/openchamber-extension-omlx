@@ -5,6 +5,7 @@ import { Button } from 'frames/components/button/button.tsx';
 import { ConfirmRow } from 'frames/components/confirm-row/confirm-row.tsx';
 import { IconButton } from 'frames/components/icon-button/icon-button.tsx';
 import { Memory } from 'frames/components/memory/memory.tsx';
+import { createPagination, Pagination } from 'frames/components/pagination/pagination.tsx';
 import { Section } from 'frames/components/section/section.tsx';
 import { Tabs } from 'frames/components/tabs/tabs.tsx';
 import { Locale } from 'frames/locale/locale.ts';
@@ -16,8 +17,6 @@ import type { Choice, ModelRowProps, ModelsProps } from './models.types.ts';
 import type { ChatEdit } from 'omlx/generation/generation.types.ts';
 import type { Model } from 'omlx/models/models.types.ts';
 import type { JSX } from '@solidjs/web';
-
-const PAGE_SIZE = 5;
 
 const canConfigure = (item: Model) => item.chat || item.hidden === 'restorable';
 
@@ -114,19 +113,13 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
   });
 
   const count = () => t('models.in-memory', { loaded: resident()?.size ?? props.view.loaded, total: props.view.total });
-  const pages = createMemo(() => Math.max(1, Math.ceil(inventory().length / PAGE_SIZE)));
-  const [page, setPage] = createSignal<number>((previous = 1) => Math.min(previous, pages()));
-
-  const visible = createMemo(() => {
-    const start = (page() - 1) * PAGE_SIZE;
-
-    return inventory().slice(start, start + PAGE_SIZE);
-  });
+  const pagination = createPagination(() => inventory().length);
+  const visible = createMemo(() => pagination.slice(inventory()));
 
   function switchFilter(id: string) {
     setChoice(null);
     setFilter(id);
-    setPage(1);
+    pagination.setPage(1);
   }
 
   // An external load must never turn a pending load confirmation into an unload.
@@ -301,27 +294,7 @@ export function ModelsTab(props: ModelsProps): JSX.Element {
           </div>
         </Show>
 
-        <Show when={pages() > 1}>
-          <nav aria-label={t('common.models')} class="row">
-            <Button
-              disabled={page() === 1}
-              label={t('models.previous')}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              size="sm"
-              variant="outline"
-            />
-
-            <span class="compact muted num" role="status">{t('models.page', { page: page(), pages: pages() })}</span>
-
-            <Button
-              disabled={page() === pages()}
-              label={t('models.next')}
-              onClick={() => setPage((current) => Math.min(pages(), current + 1))}
-              size="sm"
-              variant="outline"
-            />
-          </nav>
-        </Show>
+        <Pagination label={t('common.models')} pagination={pagination} />
 
         <div class="inventory">
           <For each={visible()} fallback={<span class="model-row muted compact">{t('models.empty')}</span>} keyed={(item) => item.id}>
