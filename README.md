@@ -262,12 +262,32 @@ The extension enables writes for the oMLX 0.8.8 snapshot contract only.
   any smaller context limit. To recover, use **Previous settings** before closing the dialog, re-enter
   the old values and reapply the previous profile if needed. The extension does not save recipe text.
 
+### Library
+
+**Library** uses the server selected in **Settings**. It requires administrative access to oMLX.
+The controls follow the downloader APIs in oMLX 0.8.8. Catalog, Downloads and Disk show five entries per page.
+
+- **Catalog** starts with memory-based recommendations. Choose Hugging Face or, when enabled on the server,
+  ModelScope. Enter a query to search. Hugging Face supports size and parameter filters and GGUF file choices.
+  A quantization label comes from the repository or file name. Weight size is a rough memory estimate; leave
+  room for context and concurrent requests. Review the destination, transfer size and reported free space
+  before confirming. The server downloads the files using its own access to the source.
+- **Downloads** reads the server's tasks whenever you open it. Closing the panel leaves transfers running.
+  Cancel an active task, retry a failed or cancelled transfer or remove a finished task from history.
+  Removing a history entry leaves the model files in place. If the connection drops, check the task list
+  before trying again. Transfer completion and model availability are separate: check **Disk** and **Models**.
+- **Disk** lists installed files and identifies auxiliary and protected models. Check for updates to repositories
+  that the Hugging Face downloader can verify. Review the changed files before downloading an update.
+  **Rediscover** rereads model settings and can load pinned models. **Delete files** permanently removes
+  an eligible model and its server settings. To release memory while keeping the files, use **Models**.
+  Release a resident model and remove default or pinned status before deleting it.
+
 ### Usage
 
 Open **Usage** to compare saved servers in the panel or full page. Each row shows the current output rate,
 loaded model count, model memory, active requests and queue. A warning appears at 90% of the model memory
-limit. Select a row to inspect its history and current requests. This selection leaves **Models** and
-**Server** on their original connection. Use **Refresh** after editing connections in another window.
+limit. Select a row to inspect its history and current requests. This selection leaves **Models**, **Library**
+and **Server** on their original connection. Use **Refresh** after editing connections in another window.
 
 **Today** and **Yesterday** show hourly totals. **7 days** includes today and the previous six calendar
 days. Dates follow the server clock. On a clock change, hourly labels use UTC to distinguish repeated hours.
@@ -401,6 +421,8 @@ Use the Node.js and pnpm versions in `package.json`. Install with `pnpm install 
 `GET /admin/api/models`, benchmark checks and `PUT /admin/api/models/{model_id}/settings`.
 `admin/profiles/` validates the snapshot field list, model profiles and server templates.
 `admin/acceleration/` resolves hidden draft IDs privately and checks DFlash reloads.
+`admin/library/` validates `/admin/api/hf/` and `/admin/api/ms/` responses, checks eligibility before
+mutations and verifies results. Explicit rediscovery uses `POST /admin/api/reload`.
 `admin/replacement/` validates recipes and reads `GET /admin/api/models/{model_id}/generation_config`
 for reset previews. Confirmed replacements use `POST /admin/api/models/{model_id}/settings/recipe`
 or `POST /admin/api/models/{model_id}/settings/reset`.

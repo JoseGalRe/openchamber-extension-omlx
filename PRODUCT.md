@@ -24,10 +24,12 @@ on a different machine from both the browser and oMLX.
 
 ## Capabilities and Constraints
 
-The local service manages multiple oMLX connections. Models and Server target one server. Usage and Work Status
+The local service manages multiple oMLX connections. Models, Library and Server target one server. Usage and Work Status
 monitor all saved servers.
 
 - **Models:** show activity alongside each model. Distinguish a loaded model from one configured for chat.
+- **Library:** browse compatible repositories, follow server-owned transfers and manage files on disk.
+  Keep deletion separate from releasing memory. Protect resident, pinned, default and auxiliary models.
 - **Server:** show metrics for the selected server. Keep server totals available if per-model activity fails.
 - **Usage:** compare live activity and inspect one server's calendar history and current requests. Keep this
   selection independent of the target for model operations.

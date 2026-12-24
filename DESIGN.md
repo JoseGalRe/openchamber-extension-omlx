@@ -67,13 +67,16 @@ refresh and `.mono` for technical identifiers.
   Keep 12px side margins in the full-screen dialog. Size content to the panel even on a wide desktop.
   Include the vertical scrollbar in the outer margin so both edges stay aligned across long and short tabs.
 - Keep SDK tabs and refresh in the header. On narrow panels, center each tab in a grid and retain the SDK
-  font size. Display the selected server above Models and Server. In Settings,
+  font size. Display the selected server above Models, Library and Server. In Settings,
   give each saved server a radio card with separate edit and remove actions.
 - Place a settings gear next to the residency action on each chat model. Keep the dialog header and footer
   visible as settings scroll. Use the full panel on narrow screens. Show the model ID, server and residency,
   and distinguish native capacity and server limits from local context and output settings. Pair sliders with
   numeric inputs and individual reset buttons. Empty values inherit defaults. Group advanced controls in
   expandable sections and confirm diagnostic inference inline with the server and model names.
+- Keep Catalog, Downloads and Disk together under Library. Show the source and search term first,
+  then optional filters. Show five rows per page in each list. Truncate long names on Disk to one line
+  with an ellipsis. Name the server, model and size when confirming file deletion.
 - Sort the inventory with busy resident models first, then idle resident models, then models on disk.
   Show five models per page. Put navigation above the rows only when there is more than one page.
   Preserve server order within each group. Keep model IDs on one line with an ellipsis and retain the full
