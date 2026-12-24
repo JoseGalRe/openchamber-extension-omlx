@@ -1,5 +1,23 @@
 # openchamber-omlx
 
+## 0.6.0
+
+### Minor Changes
+
+- Open **Library** to manage files on the server selected in **Settings**. Library requires
+  administrative access and uses the downloader APIs in oMLX 0.8.8.
+- Search Hugging Face and, when available, ModelScope. Browse recommendations based on server memory,
+  filter Hugging Face results by size and parameter count, and review GGUF variants before downloading.
+  Check the estimated weight memory and available disk space when the server reports them.
+- Follow download progress and speed, cancel active transfers or retry failed and cancelled tasks.
+  Downloads continue on the server when the panel closes. Reopen **Downloads** to see their status.
+- Use **Disk** to check for Hugging Face updates, review changed files and rediscover installed models.
+  Deleting files also removes the model's server settings and requires confirmation. Use **Models**
+  to release memory while keeping the files. Resident, pinned, default and auxiliary models are protected.
+- Browse **Catalog**, **Downloads** and **Disk** five entries at a time. Long names on **Disk** fit on
+  one line. Deletion confirmations show the full name.
+- Upgrading from 0.5.0 keeps storage schema 3, saved connections, provider catalogs and chat preferences.
+
 ## 0.5.0
 
 ### Minor Changes
